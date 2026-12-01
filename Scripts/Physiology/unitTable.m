@@ -1,5 +1,5 @@
 conditions = ["Extra Small Sphere", "Large Sphere", "Photocell"];
-params = PhysRecording(string(conditions),.01,.15,-10,5,containers.Map(conditions,...
+params = PhysRecording(string(conditions),.01,.15,-6,6,containers.Map(conditions,...
     {"StartReach","StartReach","StartReach"}));
 winSz = .2; pVal=0.05;
 savePath = "S:\Lab\ngc14\Working\Revisions\PSTHS_ESS\";
@@ -16,7 +16,7 @@ maxSegL = allSegs{maxSegL};
 condPhaseAlign = containers.Map(conditions,cellfun(@(s) arrayfun(@(p) s(~contains(s,"Replace") & contains(s,string(p))), phaseNames,'Uniformoutput',false),allSegs,'UniformOutput',false));
 %%
 [siteDateMap, siteSegs, siteTrialPSTHS, ~, siteChannels, chMaps,~,~,errs]=...
-    getAllSessions(params,"Single","M1","Face");
+    getAllSessions(params,"Single","PMd","");
 %% unit somatotopy and channel number
 siteRep =cellfun(@(r,t) r(find(t+(double(ismember(r,"Face"))*100)==min(t+(double(ismember(r,"Face"))*100)),1,'first')),siteDateMap.SiteRep,siteDateMap.Thresh,'UniformOutput', false);
 siteRep(cellfun(@isempty,siteRep)) = {"Face"};

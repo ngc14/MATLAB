@@ -1,5 +1,6 @@
 function saveAllSpikes(sortedDir)
-[~,mostRecentSort] = max(cellfun(@(n,d) d.*(contains(n,wildcardPattern+("S"|"s")+"ort")./...
+sortedDir = sortedDir(~ismember({sortedDir.name}, {'.', '..'}));
+[~,mostRecentSort] = max(cellfun(@(n,d) d.*~contains(n,".cache").*(contains(n,wildcardPattern+("S"|"s")+"ort")./...
     contains(n,wildcardPattern+("S"|"s")+"ort")),{sortedDir.name},{sortedDir.datenum}));
 sortedFile = [sortedDir(1).folder,'\',sortedDir(mostRecentSort).name];
 resDir = dir([sortedDir(1).folder,'\Results\*.mat']);

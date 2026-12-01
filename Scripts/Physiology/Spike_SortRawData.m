@@ -1,5 +1,5 @@
 function Spike_SortRawData(date, monkeyName)
-sessionDate = '2021_11_11';
+sessionDate = '2022_07_01';
 monkey = 'Skipper';
 if(exist('date', 'var'))
     sessionDate = date;
@@ -234,12 +234,16 @@ switch(char(sessionDate))
     case('2021_03_04')
         %startEventIdx = startEventIdx(120:end);
         %endEventIdx = endEventIdx(120:end);
+    case('2023_05_11')
+        pulseLength(481) = 0.02;
+    case('2023_05_17')
+        pulseLength(1) = 0.02;
 end
 startEventIdx=find(pulseLength>=0.0175 & pulseLength<=0.03);
 endEventIdx = find(pulseLength>0.030 & pulseLength<=0.070);
 
 passed=false;
- while(~passed)
+while(~passed)
     for i = 1:min(length(startEventIdx),length(endEventIdx))-1
         if(startEventIdx(i+1)<endEventIdx(i))
             startEventIdx(i+1) = [];
@@ -253,7 +257,7 @@ passed=false;
             passed = true;
         end
     end
- end
+end
 if(length(startEventIdx)==length(endEventIdx)+1)
     startEventIdx=startEventIdx(1:end-1);
 end
@@ -324,6 +328,7 @@ for f = 1:sum(spikeChannels)
         % Remove failed trials.
         if(length(recordedTrial)~=max(size((segmentTimes))))
             disp('Arduino file mistmatch trials, using digital lines');
+            segmentTimes = cell(1,length(startEventIdx));
             for n = 1:length(startEventIdx)
                 segmentTimes{n} = eventTimes_risingEdge(startEventIdx(n):endEventIdx(n));
             end

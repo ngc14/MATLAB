@@ -980,7 +980,7 @@ condPhaseAlign = containers.Map(conditions,cellfun(@(s) arrayfun(@(p) s(max(1,fi
 [~,maxSegL]= max(cellfun(@length,allSegs));
 maxSegL = allSegs{maxSegL};
 [siteDateMap, siteSegs, siteTrialPSTHS, ~, siteChannels, chMaps,~,~,errs]=...
-    getAllSessions(params,"Single","PMd","");
+    getAllSessions(params,"Single","M1","");
 %% unit somatotopy and channel number
 g = @(x,y,c)GetPointLineDistance(x,y,c(1),c(2),c(3),c(4));
 allLocations = [siteDateMap.x,siteDateMap.y];

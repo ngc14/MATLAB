@@ -5,7 +5,7 @@ drivePath = "S:\Lab\";
 monkeys = ["Gilligan", "Skipper"];
 badSession = arrayfun(@(d) datetime(d,'InputFormat','uuuu_MM_dd'),...
     ["2019_05_13","2019_11_11","2021_03_11","2022_05_26","2022_06_13","2022_06_15","2022_06_16",...
-    "2021_09_20","2022_06_22","2022_06_28","2022_07_11","2022_07_12"]);
+    "2021_09_20","2022_06_22","2022_06_28","2022_07_11","2022_07_12","2023_05_10","2023_05_15","2023_05_22","2023_05_30"]);
 % PSTH parameters: bin sizes, smoothing kernel, seconds prior to zero
 % alignment,seconds after zero alignment, alignment point(s) for each condition
 conditions = cellstr(params.condNames);
@@ -23,9 +23,6 @@ for m = 1:length(monkeys)
     vMask(monkeys(m)) = monkeyMask;
 end
 siteDateMap = siteDateMap(~cellfun(@isempty, siteDateMap.Date),:);
-if(strcmp(domain,"PMd"))
-    siteDateMap = siteDateMap(strcmp(siteDateMap.Monkey,"Gilligan"),:);
-end
 % load info from all sites
 numSites = height(siteDateMap);
 [siteRep,siteSegs,siteChannels,siteTrialPSTHS,siteActiveInd,trialInfo,rawSpikes,channelMap] ...
@@ -62,12 +59,12 @@ parfor  i = 1:numSites
             dirChannels = dir(physDir+"*.mat");
             if(~isempty(dirChannels))
                 firstChannel = load([strcat(dirChannels(1).folder,"\",dirChannels(1).name)]);
-                if(~isfield(firstChannel,'allUnits') || ismember(datenum(du), [738434,738435,738450,738468,738470,738471]))
+                if(~isfield(firstChannel,'allUnits'))
                     disp(['Appending allUnits to saved session: ', currSession.Date,'...']);
                     saveAllSpikes(dir(physDir{1}(1:end-8)));
                 end
                 if(any(cellfun(@(n) contains(n,wildcardPattern+("S"|"s")+"ort"),{dir(physDir{1}(1:end-8)).name})) && ...
-                        (~isfield(firstChannel,'label') & ~any(contains(fieldnames(firstChannel,'-full'),'label'))))
+                        (~isfield(firstChannel,'label') && ~any(contains(fieldnames(firstChannel,'-full'),'label'))))
                     disp(['Labeling session: ',currSession.Date,'...']);
                     labelSingleUnits(currSession.Date,char(currSession.Monkey));
                 end

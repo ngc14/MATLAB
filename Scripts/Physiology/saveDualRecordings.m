@@ -1,26 +1,28 @@
-NEVName = 'C:\Users\ngc14\Desktop\TODO-Spike_Sort\Skipper\resorted\Skipper_2023_05_26_0001_resorted-01.nev';
-siteNum = 239;
+sessionDate = '2023_06_02';
+siteNum = 244;
+NEVName = ['C:\Users\ngc14\Desktop\TODO-Spike_Sort\Skipper\resorted\Skipper_',sessionDate,'_0001_resorted-01.nev'];
 NEV = openNEV(NEVName, 'nosave', 'nomat');
-chInds = ~cellfun(@isempty,{NEV.ElectrodesInfo.ConnectorBank});
-fe = unique([NEV.ElectrodesInfo(chInds).ConnectorBank]);
+fe = unique([NEV.ElectrodesInfo.ConnectorBank]);
 for f = 1:length(fe)
     splitNEV = NEV;
-    splitNEV.ElectrodesInfo = splitNEV.ElectrodesInfo(chInds);
-    splitNEV.MetaTags.ChannelID = [splitNEV.ElectrodesInfo([splitNEV.ElectrodesInfo.ConnectorBank]==fe(f)).ElectrodeID];
-    unwantedChannels = setdiff(unique([splitNEV.ElectrodesInfo.ElectrodeID]), splitNEV.MetaTags.ChannelID);
+    splitNEV.ElectrodesInfo = splitNEV.ElectrodesInfo(~cellfun(@isempty,{NEV.ElectrodesInfo.ConnectorBank}));
+    unwantedChannels = setdiff([splitNEV.ElectrodesInfo.ElectrodeID], ...
+        [splitNEV.ElectrodesInfo([splitNEV.ElectrodesInfo.ConnectorBank]==fe(f)).ElectrodeID]);
     % remove unwantedChannel data
     splitNEV.ElectrodesInfo(ismember([splitNEV.ElectrodesInfo.ElectrodeID],unwantedChannels)) = [];
-    for idx = 1:length(unwantedChannels)
-        splitNEV.Data.Spikes.Waveform(:, splitNEV.Data.Spikes.Electrode == unwantedChannels(idx)) = [];
-        splitNEV.Data.Spikes.Unit(splitNEV.Data.Spikes.Electrode == unwantedChannels(idx)) = [];
-        splitNEV.Data.Spikes.TimeStamp(splitNEV.Data.Spikes.Electrode == unwantedChannels(idx)) = [];
-        splitNEV.Data.Spikes.Electrode(splitNEV.Data.Spikes.Electrode == unwantedChannels(idx)) = [];
-    end
+    splitNEV.MetaTags.ChannelID = [splitNEV.ElectrodesInfo.ElectrodeID];
+    badSpk = ismember(splitNEV.Data.Spikes.Electrode, unwantedChannels);
+    splitNEV.Data.Spikes.Waveform(:,badSpk) = [];
+    splitNEV.Data.Spikes.Unit(badSpk) = [];
+    splitNEV.Data.Spikes.TimeStamp(badSpk) = [];
+    splitNEV.Data.Spikes.Electrode(badSpk) = [];
     [~,si] = sort(splitNEV.Data.Spikes.TimeStamp);
-    splitNEV.Data.Spikes.Waveform = splitNEV.Data.Spikes.Waveform(:,si); 
+    splitNEV.Data.Spikes.Waveform = splitNEV.Data.Spikes.Waveform(:,si);
     splitNEV.Data.Spikes.Unit = splitNEV.Data.Spikes.Unit(si);
     splitNEV.Data.Spikes.TimeStamp = splitNEV.Data.Spikes.TimeStamp(si);
     splitNEV.Data.Spikes.Electrode = splitNEV.Data.Spikes.Electrode(si);
-    saveNEV(splitNEV,[NEVName(1:end-16),'_Site_',num2str(siteNum+(f-1)),'-sorted.nev'],'noreport');
+    fields = fieldnames(splitNEV.Data);
+    splitNEV.MetaTags.PacketCount = sum(structfun(@(a) numel(a.TimeStamp),rmfield(splitNEV.Data,fields(structfun(@isempty,splitNEV.Data)))));
+    saveNEV(splitNEV,replace(NEVName,'_resorted-01.nev',['_Site_',num2str(siteNum+(f-1)),'-sorted.nev']));
 end
 fclose('all');

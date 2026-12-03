@@ -1,9 +1,9 @@
 function saveNEV(NEV, varargin)
 
-%% 
+%%
 % Save an .NEV file from an NEV structure (gained by using openNEV)
 % Works with file spec 2.3
-% 
+%
 % Use saveNEV(NEV, filename, noreport)
 
 % All input arguments are optional. Input arguments can be in any order.
@@ -22,7 +22,7 @@ function saveNEV(NEV, varargin)
 %
 %   OUTPUT:     None
 %
-%   Example 1: 
+%   Example 1:
 %   saveNEV
 %
 %   In the example above, a new file containing the NEV structure in the
@@ -34,7 +34,7 @@ function saveNEV(NEV, varargin)
 %   openNSx(NEV, 'myNewNEVFile.nev', 'noreport');
 %
 %   In the example above, a new file containing the NEV structure in the
-%   workspace will be saved. The file name will be myNewNEVFile.nev. 
+%   workspace will be saved. The file name will be myNewNEVFile.nev.
 %   Statuses of the progress of saveNEV and also warnings about the
 %   risks of saving will be not be displayed.
 %
@@ -82,9 +82,9 @@ if nargin > 1
             reportFlag = 0;
         elseif length(varargin{idx})>3 && ...
                 (strcmpi(varargin{idx}(3),'\') || ...
-                 strcmpi(varargin{idx}(1),'/') || ...
-                 strcmpi(varargin{idx}(2),'/') || ...
-                 strcmpi(varargin{idx}(1:2), '\\')) 
+                strcmpi(varargin{idx}(1),'/') || ...
+                strcmpi(varargin{idx}(2),'/') || ...
+                strcmpi(varargin{idx}(1:2), '\\'))
             FilePath = varargin{1};
         end
     end
@@ -92,41 +92,41 @@ end
 
 % Validating input arguments
 if ~exist('FilePath',   'var'); FilePath = [fullfile(NEV.MetaTags.FilePath,NEV.MetaTags.Filename) '-out.nev']; end
-if ~exist('reportFlag', 'var'); reportFlag = 0; end;
+if ~exist('reportFlag', 'var'); reportFlag = 1; end;
 
 % Warning user about the consequences of the modified NEV file
-if reportFlag
+if reportFlag && 0
     Accept = input('This script will save a new file with the .NEV extensions, but you should retain the previous file. Do you acknowledge the risk inherent in saving modified versions of data files? (Y/N)','s');
     if ~strcmpi(Accept,'y')
         disp('Ending Script...');
         return
     end
 end
-ExistCount = 0;
+
 % Validating and opening the writable file
 if exist(FilePath)
-    
-        if exist(FilePath)
-         
-                disp('File already exists!');
-                %OverwritePrompt = input('Would you like to overwrite? (Y/N)','s');
-                OverwritePrompt = 'y';
-                if strcmpi(OverwritePrompt,'y')
-                    Overwrite = 1;
-                    delete(FilePath);
-                else
-                    while exist(FilePath)
-                        ExistCount = ExistCount + 1;
-                        FilePath = fullfile(NEV.MetaTags.FilePath,[NEV.MetaTags.Filename '-Aligned-',num2str(ExistCount),NEV.MetaTags.FileExt]);
-                    end
-                    
-                end
-            
+
+    if exist(FilePath)
+
+        disp('File already exists!');
+        OverwritePrompt = input('Would you like to overwrite? (Y/N)','s');
+        if strcmpi(OverwritePrompt,'y')
+            Overwrite = 1;
+            delete(FilePath);
+        else
+            ExistCount = 0;
+            while exist(FilePath)
+                ExistCount = ExistCount + 1;
+                FilePath = fullfile(NEV.MetaTags.FilePath,[NEV.MetaTags.Filename '-Aligned-',num2str(ExistCount),NEV.MetaTags.FileExt]);
+            end
+
         end
+
+    end
 end
 
-FileID = fopen(FilePath, 'w', 'ieee-le');
-    
+FileID = fopen(FilePath, 'w+', 'ieee-le');
+
 if (FileID <= 0)
     disp('No file was selected.');
     return;
@@ -145,18 +145,21 @@ fwrite(FileID, [str2double(NEV.MetaTags.FileSpec(1)) str2double(NEV.MetaTags.Fil
 fwrite(FileID,str2double(NEV.MetaTags.Flags),'uint16');
 fwrite(FileID,NEV.MetaTags.HeaderOffset,'uint32');
 fwrite(FileID,NEV.MetaTags.PacketBytes,'uint32');
-fwrite(FileID,NEV.MetaTags.SampleRes,'uint32');
-fwrite(FileID,NEV.MetaTags.TimeRes,'uint32');
+fwrite(FileID,NEV.MetaTags.TimeRes,'uint32');    % bytes 20-23: timestamp resolution
+fwrite(FileID,NEV.MetaTags.SampleRes,'uint32');  % bytes 24-27: sample resolution
 fwrite(FileID,NEV.MetaTags.DateTimeRaw,'uint16');
-fwrite(FileID,'saveNEV$version1001$$$$$$$$$$$$$'); 
-fwrite(FileID,NEV.MetaTags.Comment); 
+fwrite(FileID,fixedChar(NEV.MetaTags.Application,32),'uint8');
+fwrite(FileID,fixedChar(NEV.MetaTags.Comment,256),'uint8');
+if ftell(FileID) ~= 332
+    disp('Broken Basic Header');
+end
 ExtendedHeaderBytes = NEV.MetaTags.HeaderOffset-ftell(FileID)+4;
 fwrite(FileID,ExtendedHeaderBytes/32,'uint32');
 
 EndOfBasicHeader = ftell(FileID);
 
 %%
-% Write the extended header into the file. 
+% Write the extended header into the file.
 
 %Handling packets with array information
 if isfield(NEV,'ArrayInfo')
@@ -174,7 +177,7 @@ if isfield(NEV,'ArrayInfo')
         fwrite(FileID,NEV.ArrayInfo.ArrayCommentCont); %Must null terminate
     end
     if isfield(NEV.ArrayInfo,'MapFile')
-        fwrite(FileID,'MAPFILE'); %+NULL
+        fwrite(FileID,['MAPFILE' 0]);
         fwrite(FileID,NEV.ArrayInfo.MapFile); %Must null terminate
     end
 end
@@ -182,39 +185,22 @@ end
 if isfield(NEV,'ElectrodesInfo')
     if reportFlag; disp('Writing Electrode Header...'); end
     if (isfield(NEV.ElectrodesInfo(1),'ElectrodeID'))
-        
-    %Find length of electrode count, loop through for that count and fill
-    %in  NEUEVWAV packets. 
+
+        %Find length of electrode count, loop through for that count and fill
+        %in  NEUEVWAV packets.
         for IDX = 1:length(NEV.ElectrodesInfo)
+            if isempty(NEV.ElectrodesInfo(IDX).ElectrodeID) || isempty(NEV.ElectrodesInfo(IDX).ConnectorBank)
+                continue;   % gap in channel IDs, or no NEUEVWAV for this ID
+            end
             Before = ftell(FileID);
             fwrite(FileID,'NEUEVWAV');
             fwrite(FileID,NEV.ElectrodesInfo(IDX).ElectrodeID,'uint16');
-            
 
-            %fwrite(FileID,NEV.ElectrodesInfo(IDX).ConnectorBank);
-            switch NEV.ElectrodesInfo(IDX).ConnectorBank
-                case 'A'
-                    fwrite(FileID,1,'uint8');
-                case 'B'
-                    fwrite(FileID,2,'uint8');
-                case 'C'
-                    fwrite(FileID,3,'uint8');
-                case 'D'
-                    fwrite(FileID,4,'uint8');
-                case 'E'
-                    fwrite(FileID,5,'uint8');
-                case 'F'
-                    fwrite(FileID,6,'uint8');
-                case 'G'
-                    fwrite(FileID,7,'uint8');
-                case 'H'
-                    fwrite(FileID,8,'uint8');
-                case 'I'
-                    fwrite(FileID,9,'uint8');
-            end
-        
+
+            % openNEV stores the bank / Trellis front end ID as char(ID+64)
+            fwrite(FileID,double(NEV.ElectrodesInfo(IDX).ConnectorBank)-64,'uint8');
             fwrite(FileID,NEV.ElectrodesInfo(IDX).ConnectorPin,'uint8');
-            fwrite(FileID,NEV.ElectrodesInfo(IDX).DigitalFactor,'uint16');
+            fwrite(FileID,rawDigitalFactor(NEV.ElectrodesInfo(IDX).DigitalFactor),'uint16');
             fwrite(FileID,NEV.ElectrodesInfo(IDX).EnergyThreshold,'uint16');
             fwrite(FileID,NEV.ElectrodesInfo(IDX).HighThreshold,'int16');
             fwrite(FileID,NEV.ElectrodesInfo(IDX).LowThreshold,'int16');
@@ -239,68 +225,77 @@ if isfield(NEV,'ElectrodesInfo')
     end
     if (isfield(NEV.ElectrodesInfo(1),'ElectrodeLabel'))
         for IDX = 1:length(NEV.ElectrodesInfo)
-        Before = ftell(FileID);
-        fwrite(FileID,'NEUEVLBL');
-        fwrite(FileID, NEV.ElectrodesInfo(IDX).ElectrodeID,'uint16');
-        fwrite(FileID, NEV.ElectrodesInfo(IDX).ElectrodeLabel);%Must be nulll terminated
-        fwrite(FileID, zeros(6,1),'uint8');
-        After = ftell(FileID);
-        if After-Before ~= 32
-            disp('Broken Electrode Label')
-        end
+            if isempty(NEV.ElectrodesInfo(IDX).ElectrodeID) || isempty(NEV.ElectrodesInfo(IDX).ElectrodeLabel)
+                continue;
+            end
+            Before = ftell(FileID);
+            fwrite(FileID,'NEUEVLBL');
+            fwrite(FileID, NEV.ElectrodesInfo(IDX).ElectrodeID,'uint16');
+            fwrite(FileID, fixedChar(NEV.ElectrodesInfo(IDX).ElectrodeLabel,16),'uint8');
+            fwrite(FileID, zeros(6,1),'uint8');
+            After = ftell(FileID);
+            if After-Before ~= 32
+                disp('Broken Electrode Label')
+            end
         end
     end
     if (isfield(NEV.ElectrodesInfo(1),'HighFreqCorner'))
         for IDX = 1:length(NEV.ElectrodesInfo)
-        Before = ftell(FileID);
-        fwrite(FileID,'NEUEVFLT');
-        fwrite(FileID, NEV.ElectrodesInfo(IDX).ElectrodeID,'uint16');
-        fwrite(FileID, NEV.ElectrodesInfo(IDX).HighFreqCorner,'uint32');
-        fwrite(FileID, NEV.ElectrodesInfo(IDX).HighFreqOrder,'uint32');
-        fwrite(FileID, NEV.ElectrodesInfo(IDX).HighFilterType,'uint16');
-        fwrite(FileID, NEV.ElectrodesInfo(IDX).LowFreqCorner,'uint32');
-        fwrite(FileID, NEV.ElectrodesInfo(IDX).LowFreqOrder,'uint32');
-        fwrite(FileID, NEV.ElectrodesInfo(IDX).LowFilterType,'uint16');
-        fwrite(FileID, zeros(2,1), 'uint8');
-        After = ftell(FileID);
-        if After-Before ~= 32
-            disp('Broken High Freq Corner');
+            if isempty(NEV.ElectrodesInfo(IDX).ElectrodeID) || isempty(NEV.ElectrodesInfo(IDX).HighFreqCorner)
+                continue;   % e.g. Trellis stimulation channels have no NEUEVFLT
+            end
+            Before = ftell(FileID);
+            fwrite(FileID,'NEUEVFLT');
+            fwrite(FileID, NEV.ElectrodesInfo(IDX).ElectrodeID,'uint16');
+            fwrite(FileID, NEV.ElectrodesInfo(IDX).HighFreqCorner,'uint32');
+            fwrite(FileID, NEV.ElectrodesInfo(IDX).HighFreqOrder,'uint32');
+            fwrite(FileID, NEV.ElectrodesInfo(IDX).HighFilterType,'uint16');
+            fwrite(FileID, NEV.ElectrodesInfo(IDX).LowFreqCorner,'uint32');
+            fwrite(FileID, NEV.ElectrodesInfo(IDX).LowFreqOrder,'uint32');
+            fwrite(FileID, NEV.ElectrodesInfo(IDX).LowFilterType,'uint16');
+            fwrite(FileID, zeros(2,1), 'uint8');
+            After = ftell(FileID);
+            if After-Before ~= 32
+                disp('Broken High Freq Corner');
+            end
         end
-        end
-    end   
+    end
 end
 %Digital inputs
 if isfield(NEV,'IOLabels')
     if reportFlag; disp('Writing IOLabels Header...'); end
-        for IDX = 1:length(NEV.IOLabels)
-            Before = ftell(FileID);
-            fwrite(FileID,'DIGLABEL');
-            fwrite(FileID,'Serial1XXXXXXXXX','uint8');
-            fwrite(FileID, IDX - 1, 'uint8');
-            fwrite(FileID, zeros(7,1),'uint8');
-            After = ftell(FileID);
-            if After-Before ~= 32
-               disp('Broken IO Labels');
-            end
+    for IDX = 1:length(NEV.IOLabels)
+        if isempty(NEV.IOLabels{IDX})
+            continue;   % openNEV indexes labels by mode+1
         end
+        Before = ftell(FileID);
+        fwrite(FileID,'DIGLABEL');
+        fwrite(FileID,fixedChar(NEV.IOLabels{IDX},16),'uint8');
+        fwrite(FileID, IDX - 1, 'uint8');   % mode: 0 = serial, 1 = parallel
+        fwrite(FileID, zeros(7,1),'uint8');
+        After = ftell(FileID);
+        if After-Before ~= 32
+            disp('Broken IO Labels');
+        end
+    end
 end
-    
+
 %Video Packets
 if isfield(NEV,'VideoSyncInfo')
     if reportFlag; disp('Writing Video Header...'); end
     for IDX = 1:length(NEV.VideoSyncInfo)
-    Before = ftell(FileID);
-    fwrite(FileID,'VIDEOSYN');
-    fwrite(FileID, NEV.VideoSyncInfo(IDX).SourceID, 'uint16');
-    fwrite(FileID, NEV.VideoSyncInfo(IDX).SourceName(1:16));
-    fwrite(FileID, NEV.VideoSyncInfo(IDX).FrameRateFPS,'single');
-    fwrite(FileID, zeros(2,1),'uint8');
-    After = ftell(FileID);
-    if After-Before ~= 32
-       disp('Broken Video Sync Info');
-       PacketNumber = IDX;
-       TotalPackets = length(NEV.VideoSyncInfo);
-    end
+        Before = ftell(FileID);
+        fwrite(FileID,'VIDEOSYN');
+        fwrite(FileID, NEV.VideoSyncInfo(IDX).SourceID, 'uint16');
+        fwrite(FileID, NEV.VideoSyncInfo(IDX).SourceName(1:16));
+        fwrite(FileID, NEV.VideoSyncInfo(IDX).FrameRateFPS,'single');
+        fwrite(FileID, zeros(2,1),'uint8');
+        After = ftell(FileID);
+        if After-Before ~= 32
+            disp('Broken Video Sync Info');
+            PacketNumber = IDX;
+            TotalPackets = length(NEV.VideoSyncInfo);
+        end
     end
 end
 
@@ -311,17 +306,17 @@ end
 if isfield(NEV,'ObjTrackInfo')
     if reportFlag; disp('Writing Tracking Header...'); end
     for IDX = 1:length(NEV.ObjTrackInfo)
-    Before = ftell(FileID);
-    fwrite(FileID,'TRACKOBJ');
-    fwrite(FileID, NEV.ObjTrackInfo(IDX).TrackableType,'uint16');
-    fwrite(FileID, NEV.ObjTrackInfo(IDX).TrackableID,'uint32');%This is an error and should be two different uint16 values, but we can read it back into file this way.
-    NEV.ObjTrackInfo(IDX).TrackableName = pad(NEV.ObjTrackInfo(IDX).TrackableName,16,'X'); 
-    fwrite(FileID, NEV.ObjTrackInfo(IDX).TrackableName);
-    fwrite(FileID, zeros(2,1),'uint8');
-    After = ftell(FileID);
-    if After-Before ~= 32
-       disp('Broken Obj Track Info');
-    end
+        Before = ftell(FileID);
+        fwrite(FileID,'TRACKOBJ');
+        fwrite(FileID, NEV.ObjTrackInfo(IDX).TrackableType,'uint16');
+        fwrite(FileID, NEV.ObjTrackInfo(IDX).TrackableID,'uint32');%This is an error and should be two different uint16 values, but we can read it back into file this way.
+        NEV.ObjTrackInfo(IDX).TrackableName = pad(NEV.ObjTrackInfo(IDX).TrackableName,16,'X');
+        fwrite(FileID, NEV.ObjTrackInfo(IDX).TrackableName);
+        fwrite(FileID, zeros(2,1),'uint8');
+        After = ftell(FileID);
+        if After-Before ~= 32
+            disp('Broken Obj Track Info');
+        end
     end
 end
 
@@ -335,7 +330,7 @@ EndOfExtendedHeader = ftell(FileID);
 
 fseek(FileID,12,'bof');
 fwrite(FileID,EndOfExtendedHeader,'uint32');
-fseek(FileID,322,'bof');
+fseek(FileID,332,'bof');
 fwrite(FileID,(EndOfExtendedHeader-EndOfBasicHeader)/32,'uint32');
 fseek(FileID,EndOfExtendedHeader,'bof');
 
@@ -356,7 +351,7 @@ if ~isempty(NEV.Data.SerialDigitalIO.TimeStamp)
         %ftell(FileID)-Before
         fwrite(FileID, NEV.Data.SerialDigitalIO.InsertionReason(IDX));
         %ftell(FileID)-Before
-        fwrite(FileID, '0');
+        fwrite(FileID, 0, 'uint8');
         %ftell(FileID)-Before
         if ~isempty(NEV.Data.SerialDigitalIO.Value)
             fwrite(FileID, NEV.Data.SerialDigitalIO.Value(IDX),'uint16');
@@ -394,13 +389,13 @@ if ~isempty(NEV.Data.Spikes.TimeStamp)
         fwrite(FileID, 0,'uchar');
 
         fwrite(FileID, NEV.Data.Spikes.Waveform(:,IDX)','int16');
-        
-        
-        
+
+
+
         %for Value = 1:SpikeLength
         %    fwrite(FileID, NEV.Data.Spikes.Waveform(Value,IDX),'int16');
         %end
-        
+
         After = ftell(FileID);
         if After-Before ~= BytesInPackets
             Broken = 1;
@@ -503,7 +498,7 @@ if ~isempty(NEV.Data.VideoSync.TimeStamp)
             %CurrentPacket = IDX
             %TotalPackets = length(NEV.Data.VideoSync.TimeStamp)
         end
-        
+
     end
     if Broken == 1
         disp('Video Sync Packet Corrupted')
@@ -514,68 +509,68 @@ end
 if ~isempty(NEV.Data.Tracking)
     if reportFlag; disp('Writing Tracking Data...'); end
     TrackingFieldNames = fieldnames(NEV.Data.Tracking);
-        for TrackingField = 1:numel(TrackingFieldNames)
-            for IDX = 1:length(NEV.Data.Tracking.(TrackingFieldNames{TrackingField}).TimeStamp)
-                Before = ftell(FileID);
-                if NEV.Data.Tracking.(TrackingFieldNames{TrackingField}).MarkerCount == 0
-                    
-                    fwrite(FileID, NEV.Data.Tracking.(TrackingFieldNames{TrackingField}).TimeStamp(IDX),'uint32');
-                    %ftell(FileID)-Before
-                    fwrite(FileID, 65533, 'uint16');
-                    %ftell(FileID)-Before
-                    fwrite(FileID, NEV.Data.Tracking.(TrackingFieldNames{TrackingField}).ParentID(IDX),'uint16');
-                    %ftell(FileID)-Before
-                    fwrite(FileID, TrackingField-1,'uint16'); %Node ID
-                    %ftell(FileID)-Before                    
-                    fwrite(FileID, NEV.Data.Tracking.(TrackingFieldNames{TrackingField}).NodeCount(IDX),'uint16');
-                    %ftell(FileID)-Before
-                    fwrite(FileID, NEV.Data.Tracking.(TrackingFieldNames{TrackingField}).MarkerCount(IDX),'uint16');
-                    %ftell(FileID)-Before
-                    fwrite(FileID, zeros(2,1),'uint8');
-                    %ftell(FileID)-Before
-                    fwrite(FileID, zeros(BytesInPackets - 16,1),'uint8');
-      
-                else
-                    fwrite(FileID, NEV.Data.Tracking.(TrackingFieldNames{TrackingField}).TimeStamp(IDX),'uint32');
-                    %ftell(FileID)-Before
-                    fwrite(FileID, 65533, 'uint16');
-                    %ftell(FileID)-Before
-                    fwrite(FileID, NEV.Data.Tracking.(TrackingFieldNames{TrackingField}).ParentID(IDX),'uint16');
-                    %ftell(FileID)-Before
-                    fwrite(FileID, TrackingField-1,'uint16'); %Node ID
-                    %ftell(FileID)-Before
-                    fwrite(FileID, NEV.Data.Tracking.(TrackingFieldNames{TrackingField}).NodeCount(IDX),'uint16');
-                    %ftell(FileID)-Before
-                    fwrite(FileID, NEV.Data.Tracking.(TrackingFieldNames{TrackingField}).MarkerCount(IDX),'uint16');
-                    %ftell(FileID)-Before
-                    MarkerCoordinatesBytes = length(NEV.Data.Tracking.(TrackingFieldNames{TrackingField}).MarkerCoordinates(IDX).X);
-                    fwrite(FileID, NEV.Data.Tracking.(TrackingFieldNames{TrackingField}).MarkerCoordinates(IDX).X,'uint16');
-                    %ftell(FileID)-Before
-                    fwrite(FileID, NEV.Data.Tracking.(TrackingFieldNames{TrackingField}).MarkerCoordinates(IDX).Y,'uint16');
+    for TrackingField = 1:numel(TrackingFieldNames)
+        for IDX = 1:length(NEV.Data.Tracking.(TrackingFieldNames{TrackingField}).TimeStamp)
+            Before = ftell(FileID);
+            if NEV.Data.Tracking.(TrackingFieldNames{TrackingField}).MarkerCount == 0
 
-                    %ftell(FileID)-Before
-                    if MarkerCoordinatesBytes == 1
-                        fwrite(FileID, zeros(BytesInPackets - 14-MarkerCoordinatesBytes*4,1),'uint8');
-                    else
-                        fwrite(FileID, zeros(BytesInPackets - 14-MarkerCoordinatesBytes*4,1),'uint8');
-                    end
+                fwrite(FileID, NEV.Data.Tracking.(TrackingFieldNames{TrackingField}).TimeStamp(IDX),'uint32');
+                %ftell(FileID)-Before
+                fwrite(FileID, 65533, 'uint16');
+                %ftell(FileID)-Before
+                fwrite(FileID, NEV.Data.Tracking.(TrackingFieldNames{TrackingField}).ParentID(IDX),'uint16');
+                %ftell(FileID)-Before
+                fwrite(FileID, TrackingField-1,'uint16'); %Node ID
+                %ftell(FileID)-Before
+                fwrite(FileID, NEV.Data.Tracking.(TrackingFieldNames{TrackingField}).NodeCount(IDX),'uint16');
+                %ftell(FileID)-Before
+                fwrite(FileID, NEV.Data.Tracking.(TrackingFieldNames{TrackingField}).MarkerCount(IDX),'uint16');
+                %ftell(FileID)-Before
+                fwrite(FileID, zeros(2,1),'uint8');
+                %ftell(FileID)-Before
+                fwrite(FileID, zeros(BytesInPackets - 16,1),'uint8');
+
+            else
+                fwrite(FileID, NEV.Data.Tracking.(TrackingFieldNames{TrackingField}).TimeStamp(IDX),'uint32');
+                %ftell(FileID)-Before
+                fwrite(FileID, 65533, 'uint16');
+                %ftell(FileID)-Before
+                fwrite(FileID, NEV.Data.Tracking.(TrackingFieldNames{TrackingField}).ParentID(IDX),'uint16');
+                %ftell(FileID)-Before
+                fwrite(FileID, TrackingField-1,'uint16'); %Node ID
+                %ftell(FileID)-Before
+                fwrite(FileID, NEV.Data.Tracking.(TrackingFieldNames{TrackingField}).NodeCount(IDX),'uint16');
+                %ftell(FileID)-Before
+                fwrite(FileID, NEV.Data.Tracking.(TrackingFieldNames{TrackingField}).MarkerCount(IDX),'uint16');
+                %ftell(FileID)-Before
+                MarkerCoordinatesBytes = length(NEV.Data.Tracking.(TrackingFieldNames{TrackingField}).MarkerCoordinates(IDX).X);
+                fwrite(FileID, NEV.Data.Tracking.(TrackingFieldNames{TrackingField}).MarkerCoordinates(IDX).X,'uint16');
+                %ftell(FileID)-Before
+                fwrite(FileID, NEV.Data.Tracking.(TrackingFieldNames{TrackingField}).MarkerCoordinates(IDX).Y,'uint16');
+
+                %ftell(FileID)-Before
+                if MarkerCoordinatesBytes == 1
+                    fwrite(FileID, zeros(BytesInPackets - 14-MarkerCoordinatesBytes*4,1),'uint8');
+                else
+                    fwrite(FileID, zeros(BytesInPackets - 14-MarkerCoordinatesBytes*4,1),'uint8');
                 end
-                    
-                After = ftell(FileID);
-                if After-Before ~= BytesInPackets
-                    Broken = 1;
-                    %After-Before
-                    %CurrentPacket = IDX
-                    %TotalPackets = length(NEV.Data.VideoSync.TimeStamp)
-                end
-                %Must somehow terminate in correct number of zeros
             end
-            if Broken == 1
-                disp('Tracking Packet Corrupted')
-                disp(After - Before)
-                Broken = 0;
+
+            After = ftell(FileID);
+            if After-Before ~= BytesInPackets
+                Broken = 1;
+                %After-Before
+                %CurrentPacket = IDX
+                %TotalPackets = length(NEV.Data.VideoSync.TimeStamp)
             end
+            %Must somehow terminate in correct number of zeros
         end
+        if Broken == 1
+            disp('Tracking Packet Corrupted')
+            disp(After - Before)
+            Broken = 0;
+        end
+    end
 end
 
 if ~isempty(NEV.Data.PatientTrigger.TimeStamp)
@@ -602,7 +597,7 @@ if ~isempty(NEV.Data.PatientTrigger.TimeStamp)
         disp('Patient Trigger Packet Corrupted')
         Broken = 0;
     end
-    
+
 end
 
 if ~isempty(NEV.Data.Reconfig.TimeStamp)
@@ -611,7 +606,7 @@ if ~isempty(NEV.Data.Reconfig.TimeStamp)
         Before = ftell(FileID);
         fwrite(FileID, NEV.Data.Reconfig.TimeStamp(IDX),'uint32');
         %ftell(FileID)-Before
-        fwrite(FileID, 65531, 'uint16');
+        fwrite(FileID, 65530, 'uint16');
         %ftell(FileID)-Before
         fwrite(FileID, NEV.Data.Reconfig.ChangeType(IDX),'uint16');
         %ftell(FileID)-Before
@@ -631,6 +626,23 @@ if ~isempty(NEV.Data.Reconfig.TimeStamp)
     end
 end
 
+%% Sort data packets by timestamp (packets above were written grouped by type)
+if reportFlag; disp('Sorting data packets by timestamp...'); end
+fseek(FileID,0,'eof');
+EndOfData = ftell(FileID);
+nPackets = (EndOfData-EndOfExtendedHeader)/BytesInPackets;
+if nPackets ~= round(nPackets)
+    disp('Data section is not a whole number of packets; packets were not sorted.');
+elseif nPackets > 1
+    fseek(FileID,EndOfExtendedHeader,'bof');
+    Packets = fread(FileID,[BytesInPackets nPackets],'*uint8');
+    PacketTS = typecast(reshape(Packets(1:4,:),[],1),'uint32');
+    [~,SortOrder] = sort(PacketTS);    % stable: ties keep their order
+    fseek(FileID,EndOfExtendedHeader,'bof');
+    fwrite(FileID,Packets(:,SortOrder),'uint8');
+    clear Packets PacketTS SortOrder
+end
+
 if reportFlag; disp('Finished!'); end
 
 clear After
@@ -645,3 +657,30 @@ clear Value
 
 fclose('all');
 
+end % saveNEV
+
+
+
+function out = fixedChar(str, n)
+% Return str as exactly n uint8 bytes: truncated to n-1 characters,
+% then null-padded, so the field is always null terminated.
+str = uint8(char(str(:)'));
+z = find(str == 0, 1);
+if ~isempty(z), str = str(1:z-1); end
+str = str(1:min(end, n-1));
+out = zeros(1, n, 'uint8');
+out(1:numel(str)) = str;
+end
+
+function raw = rawDigitalFactor(df)
+% Undo openNEV's int16 read so factors above 32767 nV survive, and undo
+% its 21516 -> 152592.547 workaround so the original value is written back.
+df = double(df);
+if abs(df - 152592.547) < 1e-3
+    raw = 21516;
+elseif df < 0
+    raw = df + 65536;
+else
+    raw = min(df, 65535);
+end
+end

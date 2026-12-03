@@ -1,5 +1,5 @@
 function Spike_SortRawData(date, monkeyName)
-sessionDate = '2022_07_01';
+sessionDate = '2023_05_25';
 monkey = 'Skipper';
 if(exist('date', 'var'))
     sessionDate = date;
@@ -238,6 +238,12 @@ switch(char(sessionDate))
         pulseLength(481) = 0.02;
     case('2023_05_17')
         pulseLength(1) = 0.02;
+    case('2023_05_19')
+        pulseLength(1642) = 0.02;
+    case('2023_05_23')
+        pulseLength(904) = 0.01;
+    case('2023_05_25')
+        pulseLength(1) = 0.01;
 end
 startEventIdx=find(pulseLength>=0.0175 & pulseLength<=0.03);
 endEventIdx = find(pulseLength>0.030 & pulseLength<=0.070);

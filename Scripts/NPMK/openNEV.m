@@ -891,6 +891,9 @@ if strcmpi(Flags.ReadData, 'read')
     NEV.Data.Spikes.WaveformUnit = Flags.waveformUnits;
     NEV.Data.Spikes.Waveform = fread(FID, [(Trackers.countPacketBytes-hOffset)/2 Trackers.readPackets(2)], ...
         [num2str((Trackers.countPacketBytes-hOffset)/2) '*int16=>int16'], hOffset);
+    if numel(NEV.Data.SerialDigitalIO) == 1
+        NEV.Data.SerialDigitalIO.RawPayload = NEV.Data.Spikes.Waveform(:, digserIndices);
+    end
     NEV.Data.Spikes.Waveform(:, [digserIndices allExtraDataPacketIndices]) = [];
 
     clear allExtraDataPacketIndices;

@@ -343,6 +343,9 @@ Broken = 0;
 %SerialDigitalIO CHECK
 if ~isempty(NEV.Data.SerialDigitalIO.TimeStamp)
     if reportFlag; disp('Writing Serial/Digital Data...'); end
+    hasRawPayload = isfield(NEV.Data.SerialDigitalIO,'RawPayload') && ...
+        size(NEV.Data.SerialDigitalIO.RawPayload,2) == length(NEV.Data.SerialDigitalIO.TimeStamp) && ...
+        size(NEV.Data.SerialDigitalIO.RawPayload,1) == (BytesInPackets-8)/2;
     for IDX = 1:length(NEV.Data.SerialDigitalIO.TimeStamp)
         Before = ftell(FileID);
         fwrite(FileID, NEV.Data.SerialDigitalIO.TimeStamp(IDX),'uint32');
@@ -359,7 +362,11 @@ if ~isempty(NEV.Data.SerialDigitalIO.TimeStamp)
             fwrite(FileID, NEV.Data.SerialDigitalIO.UnparsedData(IDX),'uint16');
         end
         %ftell(FileID)-Before
-        fwrite(FileID, zeros(BytesInPackets-10,1),'uint8');
+        if hasRawPayload
+            fwrite(FileID, NEV.Data.SerialDigitalIO.RawPayload(2:end,IDX),'int16');
+        else
+            fwrite(FileID, zeros(BytesInPackets-10,1),'uint8');
+        end
         %ftell(FileID)-Before
         After = ftell(FileID);
         if After-Before ~= BytesInPackets

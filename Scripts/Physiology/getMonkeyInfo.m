@@ -89,36 +89,40 @@ infoTable = addvars(infoTable,allReps, allThreshs,repmat(monkey,...
     length(allThreshs),1),'NewVariableNames',["SiteRep", "Thresh","Monkey"]);
 clear rawNum rawRef
 %%%%%%%%%% date and session information (double check M1 mask)%%%%%%%%%%
-opts = detectImportOptions(strcat(dirPath,fileName,"Session.xlsm"));
-opts.VariableNamingRule = 'preserve';
+opts = detectImportOptions(strcat(dirPath,fileName,"Session.xlsm"),'VariableNamingRule', 'preserve');
 opts.Sheet=1;
-opts.DataRange='B1';  
-opts.VariableNamesRange='' ; 
-opts=setvaropts(opts,'EmptyFieldRule','auto');
-dateToPNValue = readcell(strcat(dirPath,fileName,"Session.xlsm"),opts);
-[~, dateInd] = find(strcmp(dateToPNValue, "Date"));
-[~,domainInd] = find(strcmp(dateToPNValue, "Domain"));
-[~,PNInd] = find(strcmp(dateToPNValue, "Site #"));
-[~,notesInd] = find(strcmp(dateToPNValue, "NOTES:"));
-
+opts.DataRange='B4';  
+headers = readcell(strcat(dirPath,fileName,"Session.xlsm"), 'Range', '2:3');
+replaceInds = cellfun(@(a) all(ismissing(a)),headers(1,:)) | ...
+    sum(cellfun(@(a) all(ismissing(a)), headers),1)==0;
+headers(1,replaceInds) = headers(2,replaceInds);
+opts.VariableNames = string(headers(1,:));
+opts = setvartype(opts, 'Site #', 'string');
+opts = setvaropts(opts,'Date','Type','datetime','InputFormat','M/d/yyyy');
+dateInd = find(strcmp(opts.VariableNames, "Date"));
+domainInd = find(strcmp(opts.VariableNames, "Domain"));
+PNInd = find(strcmp(opts.VariableNames, "Site #"));
+notesInd = find(strcmp(opts.VariableNames, "NOTES:"));
+dateToPNValue = readtable(strcat(dirPath,fileName,"Session.xlsm"),opts);
 % clean up, remove: duplicate test sites (close/far), non-motor recordings,
 % improper logging (no site #)
-validInds = cellfun(@(a,b,c,d) all(~ismissing(a)) && all(~ismissing(b)) &&  ...
+validInds = arrayfun(@(a,b,c,d) all(~ismissing(a)) && all(~ismissing(b)) &&  ...
     any(contains(b, domains)) && all(~ismissing(c)) && ~contains(string(d),"Single"),...
-    dateToPNValue(:,dateInd),dateToPNValue(:,domainInd),dateToPNValue(:,PNInd),dateToPNValue(:,notesInd)); 
-
-% match session numbers from _MM_Sites.xlsx sheet to session.xlsx sheet
-[~,viPN,vI] = intersect(cellfun(@str2double, string(dateToPNValue(...
-    validInds,PNInd))),infoTable.Site);
-% infoTable = infoTable(viPN,:);
+    dateToPNValue{:,dateInd},dateToPNValue{:,domainInd},dateToPNValue{:,PNInd},dateToPNValue{:,notesInd}); 
 dateToPNValue = dateToPNValue(validInds,:);
-infoTable = [infoTable table(cell(height(infoTable),1),...
-    cell(height(infoTable),1),zeros(height(infoTable),1),'VariableNames',...
+% match session numbers from _MM_Sites.xlsx sheet to session.xlsx sheet
+viPN =cellfun(@(t) find(cellfun(@(v) contains(v,t), num2cell(dateToPNValue{:,PNInd})), 1),...
+unique(arrayfun(@num2str,infoTable.Site,'UniformOutput',false),'stable'), 'UniformOutput', false);
+vI=find(~cellfun(@isempty,viPN));
+viPN = cell2mat(viPN);
+% infoTable = infoTable(viPN,:);
+infoTable = [infoTable table(NaT(height(infoTable),1),...
+    cell(height(infoTable),1),strings(height(infoTable),1),'VariableNames',...
     {'Date', 'Domain', 'Site2'})];
 % assign session number's date, add domain, duplicate session number from
 % session.xlsx sheet
-infoTable(vI,'Date') = table(dateToPNValue(viPN,dateInd));
-infoTable(vI,'Domain') = table(dateToPNValue(viPN,domainInd));
+infoTable(vI,'Date') = dateToPNValue(viPN,dateInd);
+infoTable(vI,'Domain') = dateToPNValue(viPN,domainInd);
 infoTable(vI,'Site2')= dateToPNValue(viPN,PNInd);
 infoTable(~ismember(1:height(infoTable),vI),:) = [];
 clear dateToPNValue

@@ -1,5 +1,5 @@
-sessionDate = '2023_06_02';
-siteNum = 244;
+sessionDate = '2023_08_04';
+siteNum = 290;
 NEVName = ['C:\Users\ngc14\Desktop\TODO-Spike_Sort\Skipper\resorted\Skipper_',sessionDate,'_0001_resorted-01.nev'];
 NEV = openNEV(NEVName, 'nosave', 'nomat');
 fe = unique([NEV.ElectrodesInfo.ConnectorBank]);

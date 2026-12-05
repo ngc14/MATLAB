@@ -82,10 +82,6 @@ for d = 1:length(dateArray)
                     end
                     [~,channelMap] = natsort({hFileRaw.Entity(rawSigInds).Label});
                     %cellfun(@(r) str2double(r(end-1:end)),{hFileRaw.Entity(cellfun(@(hs) strcmp(hs,'Analog'),{hFileRaw.Entity.EntityType}) & [hFileRaw.Entity.FileType]==3).Label});
-                    if(plotWaveforms)
-                        figure();
-                        hold on;
-                    end
                     if(NEVFile)
                         [~,spFile] = ns_OpenFile([loadFile.folder, '\', loadFile.name]);
                     end

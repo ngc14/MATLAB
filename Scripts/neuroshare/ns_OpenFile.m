@@ -267,7 +267,7 @@ for i = 1:nFiles
             % Remove Entities that do not have neural events from the entity
             % list
             hFile.Entity =...
-            hFile.Entity(1, ismembc(allChan, uPacketID(uPacketID~=0)));
+            hFile.Entity;%(1, ismembc(allChan, uPacketID(uPacketID~=0)));
         end
         % get number of occurences of each ElectrodeID in nev file
         if ~isempty(hFile.Entity)
@@ -496,7 +496,7 @@ for i = 1:nFiles
     hFile = orderfields(hFile);
 end
 % if any entities snuck through with no events, cut them out.
-hFile.Entity = hFile.Entity([hFile.Entity(:).Count] > 0);
+%hFile.Entity = hFile.Entity([hFile.Entity(:).Count] > 0);
 % cat the neural entities to the end of the entity list to so that the results
 % are in the same order as the Neuroshare dll
 if exist('neuralEntities', 'var') && ~isempty(neuralEntities)

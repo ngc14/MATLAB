@@ -388,20 +388,10 @@ if ~isempty(NEV.Data.Spikes.TimeStamp)
     for IDX = 1:length(NEV.Data.Spikes.TimeStamp)
         Before = ftell(FileID);
         fwrite(FileID, NEV.Data.Spikes.TimeStamp(IDX),'uint32');
-
         fwrite(FileID, NEV.Data.Spikes.Electrode(IDX),'uint16');
-
         fwrite(FileID, NEV.Data.Spikes.Unit(IDX),'uchar');
-
         fwrite(FileID, 0,'uchar');
-
         fwrite(FileID, NEV.Data.Spikes.Waveform(:,IDX)','int16');
-
-
-
-        %for Value = 1:SpikeLength
-        %    fwrite(FileID, NEV.Data.Spikes.Waveform(Value,IDX),'int16');
-        %end
 
         After = ftell(FileID);
         if After-Before ~= BytesInPackets

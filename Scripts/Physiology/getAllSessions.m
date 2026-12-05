@@ -38,7 +38,7 @@ else
 end
 %%
 errors = {};
-parfor  i = 1:numSites
+for  i = 1:numSites
     currSession = siteDateMap(i,:);
     du = currSession.Date;
     if(strcmpi(currSession.Monkey,"Gilligan") & ~contains(char(du),'2022'))
@@ -49,29 +49,34 @@ parfor  i = 1:numSites
     du.Format = dateFormat;
     currSession.Date = char(du);
     physDir = strcat(drivePath,currSession.Monkey,"\All Data\", currSession.Monkey,"_",...
-        string(currSession.Date),"\Physiology\Results\");
-    delete(physDir{1}(1:end-8)+"*.cache");
+        string(currSession.Date),"\Physiology\");
+    delete(physDir+"*.cache");
+    resDir = dir(physDir+"Results\");
+    resDir = resDir(~ismember({resDir.name}, {'.', '..'}));
     if(~ismember(du,badSession))
         try
-            if(isempty(dir(physDir+"*.mat")))
+            if(any([resDir.isdir]))
+                resDir = dir(physDir+"Results\" + "Site_"+num2str(currSession.Site)+"\*.mat");
+            end
+            if(isempty(resDir))
                 disp(['Parsing session: ',currSession.Date,'...']);
                 Spike_SortRawData(currSession.Date,char(currSession.Monkey));
+                resDir = dir(physDir+"Results\*.mat");
             end
-            dirChannels = dir(physDir+"*.mat");
-            if(~isempty(dirChannels))
-                firstChannel = load([strcat(dirChannels(1).folder,"\",dirChannels(1).name)]);
+            if(~isempty(resDir))
+                firstChannel = load([strcat(resDir(1).folder,"\",resDir(1).name)]);
                 if(~isfield(firstChannel,'allUnits'))
                     disp(['Appending allUnits to saved session: ', currSession.Date,'...']);
-                    saveAllSpikes(dir(physDir{1}(1:end-8)));
+                    saveAllSpikes(dir(physDir));
                 end
-                if(any(cellfun(@(n) contains(n,wildcardPattern+("S"|"s")+"ort"),{dir(physDir{1}(1:end-8)).name})) && ...
+                if(any(cellfun(@(n) contains(n,wildcardPattern+("S"|"s")+"ort"),{dir(physDir).name})) && ...
                         (~isfield(firstChannel,'label') && ~any(contains(fieldnames(firstChannel,'-full'),'label'))))
                     disp(['Labeling session: ',currSession.Date,'...']);
                     labelSingleUnits(currSession.Date,char(currSession.Monkey));
                 end
             end
             [spikes,times,weights,currTrials,sessionConds,channels,eventNames,~,chMap,allUnits] =...
-                getAllTrials(physDir,singleOrAllUnits,true);
+                getAllTrials(resDir,singleOrAllUnits,true);
             if(~isempty(spikes))
                 [currSeg,currTrialPSTHS,currActive,trialHists,alignedSpikes] = deal(repmat({[]},1,length(conditions)));
                 numUnits = size(spikes,2);

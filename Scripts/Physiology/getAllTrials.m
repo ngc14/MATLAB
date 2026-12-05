@@ -1,6 +1,4 @@
-function [spikes,times,unitTrials,trials,conds,channel,eventNames,labels,chMap,allChSpikes] = getAllTrials(folderName, singleOrAll,chMapLoad)
-folderName = char(folderName);
-sessionDir = dir(folderName+"*.mat");
+function [spikes,times,unitTrials,trials,conds,channel,eventNames,labels,chMap,allChSpikes] = getAllTrials(sessionDir, singleOrAll,chMapLoad)
 if(~exist('chMapLoad','var'))
     chMapLoad = false;
 end
@@ -10,7 +8,7 @@ else
     chMap{1} = {};
     chMap{2} = {};
     if(chMapLoad)
-        chMap = loadChannelMap(folderName(1:end-8));
+        chMap = loadChannelMap(sessionDir(1).folder(1:end-8));
     end
     [~,sortInd]= sort(str2double(regexp(string({sessionDir.name}), '\d+(?=\.\w+$)', 'match', 'once'))); %[~,sortInd] = natsort({sessionDir.name});
     sessionDir = sessionDir(sortInd);

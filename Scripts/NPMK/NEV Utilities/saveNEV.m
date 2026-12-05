@@ -546,11 +546,7 @@ if ~isempty(NEV.Data.Tracking)
                 fwrite(FileID, NEV.Data.Tracking.(TrackingFieldNames{TrackingField}).MarkerCoordinates(IDX).Y,'uint16');
 
                 %ftell(FileID)-Before
-                if MarkerCoordinatesBytes == 1
-                    fwrite(FileID, zeros(BytesInPackets - 14-MarkerCoordinatesBytes*4,1),'uint8');
-                else
-                    fwrite(FileID, zeros(BytesInPackets - 14-MarkerCoordinatesBytes*4,1),'uint8');
-                end
+                fwrite(FileID, zeros(BytesInPackets - 14-MarkerCoordinatesBytes*4,1),'uint8');
             end
 
             After = ftell(FileID);

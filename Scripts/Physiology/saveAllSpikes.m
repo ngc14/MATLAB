@@ -1,9 +1,9 @@
-function saveAllSpikes(sortedDir)
-sortedDir = sortedDir(~ismember({sortedDir.name}, {'.', '..'}));
+function saveAllSpikes(resDir)
+sortedDir = regexp(resDir(1).folder,'Results\.*','split');
+sortedDir = dir(sortedDir{1});
 [~,mostRecentSort] = max(cellfun(@(n,d) d.*~contains(n,".cache").*(contains(n,wildcardPattern+("S"|"s")+"ort")./...
     contains(n,wildcardPattern+("S"|"s")+"ort")),{sortedDir.name},{sortedDir.datenum}));
 sortedFile = [sortedDir(1).folder,'\',sortedDir(mostRecentSort).name];
-resDir = dir([sortedDir(1).folder,'\Results\*.mat']);
 [~,sortRes]= natsort({resDir.name});
 resDir = resDir(sortRes);
 if(strcmp(sortedFile(end-3:end),'.plx'))
@@ -35,7 +35,7 @@ for r = 1:length(resDir)
             end
         end
     else
-        allUnits{u} = {};
+        allUnits= {};
     end
     mFile.allUnits = allUnits;
 end

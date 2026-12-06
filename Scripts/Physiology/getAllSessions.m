@@ -6,7 +6,8 @@ monkeys = ["Gilligan", "Skipper"];
 badSession = arrayfun(@(d) datetime(d,'InputFormat','uuuu_MM_dd'),...
     ["2019_05_02","2019_05_13","2019_11_11","2021_03_11","2022_05_26","2022_06_13","2022_06_15","2022_06_16",...
     "2021_09_20","2022_06_22","2022_06_28","2022_07_11","2022_07_12","2023_05_10","2023_05_15","2023_05_22","2023_05_24","2023_05_30","2023_05_31",...
-    "2023_06_06","2023_06_13","2023_06_15","2023_06_20","2023_06_26","2023_07_05","2023_08_02","2023_08_15","2023_08_29","2023_08_30","2023_09_05"]);
+    "2023_06_01",datetime(2023,06,05,'Format','uuuu_MM_dd'):datetime(2023,08,02,'Format','uuuu_MM_dd'),"2023_08_15",datetime(2023,08,25,'Format','uuuu_MM_dd'):...
+    datetime(2023,09,05,'Format','uuuu_MM_dd'),datetime(2023,09,13,'Format','uuuu_MM_dd'):datetime(2023,09,22,'Format','uuuu_MM_dd')]);
 % PSTH parameters: bin sizes, smoothing kernel, seconds prior to zero
 % alignment,seconds after zero alignment, alignment point(s) for each condition
 conditions = cellstr(params.condNames);
@@ -38,7 +39,7 @@ else
 end
 %%
 errors = {};
-for  i = 1:numSites
+parfor  i = 1:numSites
     currSession = siteDateMap(i,:);
     du = currSession.Date;
     if(strcmpi(currSession.Monkey,"Gilligan") & ~contains(char(du),'2022'))
@@ -65,10 +66,6 @@ for  i = 1:numSites
             end
             if(~isempty(resDir))
                 firstChannel = load([strcat(resDir(1).folder,"\",resDir(1).name)]);
-                if(~isfield(firstChannel,'allUnits'))
-                    disp(['Appending allUnits to saved session: ', currSession.Date,'...']);
-                    saveAllSpikes(dir(physDir));
-                end
                 if(any(cellfun(@(n) contains(n,wildcardPattern+("S"|"s")+"ort"),{dir(physDir).name})) && ...
                         (~isfield(firstChannel,'label') && ~any(contains(fieldnames(firstChannel,'-full'),'label'))))
                     disp(['Labeling session: ',currSession.Date,'...']);
@@ -153,7 +150,7 @@ for  i = 1:numSites
                 rawSpikes{i} = allSpikes;
             end
         catch ME
-            errors{i} = {ME,currSession.Date};
+            errors{i} = {ME,[currSession.Date,'_Site',num2str(currSession.Site),'-Index-',num2str(i)]};
         end
     else
         disp(['Bad session: ', currSession.Date]);

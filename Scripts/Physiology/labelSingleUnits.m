@@ -34,8 +34,6 @@ for d = 1:length(dateArray)
             ns5FilesInd = ns5FilesInd(1);
             rawFile = [currDir(ns5FilesInd).folder, '\', currDir(ns5FilesInd).name];
             [~, hFileRaw] = ns_OpenFile(rawFile);
-            spkInds = find(cellfun(@(s,u) strcmp(string(s), "Segment") & strcmp(u,'uV'),...
-                {hFileRaw.Entity(:).EntityType},{hFileRaw.Entity(:).Units}, 'UniformOutput', true));
             if(any(sortedFile))
                 if(any(contains(names(sortedFile),'.plx')))
                     NEVFile = 0;
@@ -106,10 +104,12 @@ for d = 1:length(dateArray)
                                     unitIndx = datasample(unitIndx,min(350,length(unitIndx)));
                                     currUnitTime = dataTime(ids==sortedIDs(a));
                                     data = [];
+                                    spkInds = find(cellfun(@(s,u) strcmp(string(s), "Segment") & strcmp(deblank(u),'uV'),...
+                                        {spFile.Entity(:).EntityType},{spFile.Entity(:).Units}, 'UniformOutput', true));
                                     for s = 1:length(unitIndx)
-                                        [~,~,data(:,s),~,~] = ns_GetSegmentData(hFileRaw, ...
-                                            spkInds([hFileRaw.Entity(spkInds).ElectrodeID]== ...
-                                            spFile.Entity(sChInd).ElectrodeID), unitIndx(s));
+                                        [~,~,data(:,s),~,~] = ns_GetSegmentData(spFile, ...
+                                            spkInds([spFile.Entity(spkInds).ElectrodeID]== ...
+                                            spFile.Entity(spkInds(sChInd)).ElectrodeID), unitIndx(s));
                                     end
                                 else
                                     [~,~,currUnitTime,data] = plx_waves_v(...
@@ -157,6 +157,9 @@ for d = 1:length(dateArray)
                             %     savedStruct.sortedSpikeData = sortedSpikeData;
                             % end
                             if(writeLabels)
+                                if(length(label) ~= numUnitsTrials)
+                                    disp([channelMats{e}+": "+num2str(length(labels))+" labels ,",num2str(numUnitsTrials)+" spikes"]);
+                                end
                                 if(isfield(savedStruct.sortedSpikeData,'label'))
                                     savedStruct.label = [];
                                 end

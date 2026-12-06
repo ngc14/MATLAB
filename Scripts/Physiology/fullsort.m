@@ -14,11 +14,14 @@ function result = fullsort(nsxFile, cfg)
 %   - Global median reference (robust if some top contacts sit outside tissue).
 %   - Nothing is discarded automatically. Units get a good/mua/noise label plus
 %     quality metrics so you can QC them manually (e.g. in Offline Sorter).
+%   - The sorted units are written to a .nev (via the modified saveNEV.m) that
+%     Offline Sorter 4.6.2 can open. The paired .nev is used as the header template.
 %
 %   One-time setup (before the first py.* call in this MATLAB session):
 %     pyenv('Version','C:\path\to\python.exe');   % env with the packages below
 %     % pip install "spikeinterface[full]" probeinterface neo mountainsort5
 %     % If you hit DLL/MKL conflicts, use pyenv(...,'ExecutionMode','OutOfProcess').
+%     % NPMK (openNEV/openNSx) and the modified saveNEV.m must be on the MATLAB path.
 %
 %   Usage:
 %     cfg = struct('contactPitchUm', 50, 'sorter', 'mountainsort5');
@@ -42,14 +45,21 @@ function result = fullsort(nsxFile, cfg)
 %     sorter               'mountainsort5' (CPU, default) | 'kilosort4' | 'spykingcircus2' ...
 %     sorterParams         struct of overrides, e.g. struct('detect_threshold',6)
 %     motionPreset         '' (off) or e.g. 'rigid_fast' if you see drift in a recording
+%     saveNEV              true -> write sorted units to a .nev for Offline Sorter
+%     nevTemplate          .nev whose header is reused ('' -> <nsxFile>.nev)
+%     nevOutFile           output .nev ('' -> <outDir>/<base>.nev)
+%     nevPreSamples        waveform samples before the spike time (default 15 = 0.5 ms)
+%     nevTimestampAt       'peak' (spike time) | 'start' (first waveform sample)
+%     reuseSorting         true -> skip the Docker sort if <outDir>/spykingcircus_output exists
 %
 %   Output: result struct (also saved to <outDir>/sorting_result.mat) with
 %     units         table: unit_id, extremum channel, depth along probe (um),
-%                   n_spikes, quality metrics, auto label
+%                   n_spikes, quality metrics, auto label, nev_unit
 %     spikeSamples  {nUnits x 1} 0-based sample indices on the sorted timeline
 %     spikeTimesSec spikeSamples / fs (seconds from start of the NS5 data)
 %     segmentStartSamples / segmentLengthsSamples  (if the NS5 had paused segments,
 %                   they were concatenated for sorting; use these to split again)
+%     nevFile       path of the written .nev ('' if not written)
 
 arguments
     nsxFile (1,:) char
@@ -57,7 +67,7 @@ arguments
 end
 
 cfg = applyDefaults(cfg);
-chMap = loadChannelMap(nsxFile);
+chMap = loadChannelMap(fileparts(nsxFile));
 [~,cfg.deviceChannelIndices] = sort(chMap{2});
 cfg.deviceChannelIndices = cfg.deviceChannelIndices-1;
 if ~isfile(nsxFile), error('autoSpikeSort:noFile', 'File not found: %s', nsxFile); end
@@ -92,7 +102,7 @@ probe = pif.generate_linear_probe(pyargs('num_elec', int64(cfg.nChannels), ...
     'ypitch', cfg.contactPitchUm, 'contact_shapes', 'circle', ...
     'contact_shape_params', py.dict(pyargs('radius', cfg.contactRadiusUm))));
 idx = cfg.deviceChannelIndices;
-if isempty(idx), idx = 0:nCh-1; end
+if isempty(idx), idx = 0:cfg.nChannels-1; end
 probe.set_device_channel_indices(py.numpy.array(int64(idx(:)')));
 rec_Raw = rec_Raw.set_probe(probe);
 
@@ -107,6 +117,11 @@ if nSeg > 1
     say('%d segments found; concatenating for sorting.', nSeg);
     rec_Raw = si.concatenate_recordings(si.split_recording(rec_Raw));
 end
+
+% Channel ids and uV scaling of the raw traces (needed for the NEV waveforms)
+rawIds = cellfun(@pyStr, cell(py.list(rec_Raw.get_channel_ids().tolist())), 'UniformOutput', false);
+rawGainsUV = pyVec(rec_Raw.get_channel_gains());
+rawOffsetsUV = pyVec(rec_Raw.get_channel_offsets());
 
 %% 2. Preprocess (per recording, no chronic assumptions) -------------------------
 rec_filt = si.scale_to_uV(rec_Raw);
@@ -143,8 +158,14 @@ fprintf('Step 1: Extracting and writing raw data payload natively via MATLAB...\
 % Extract the raw matrix using the original file reader before any filters were applied
 % (Replace 'si' with the variable name of your raw loaded dataset if different)
 py_raw_traces = rec_Raw.get_traces(); 
-mat_traces = int16(py.numpy.array(py_raw_traces));
+mat_traces = int16(py.numpy.array(py_raw_traces));   % samples x channels, kept for the NEV waveforms
 
+sortOut = fullfile(outDir, 'spykingcircus_output');
+reuse = cfg.reuseSorting && isfolder(sortOut);
+if reuse
+    say('Reusing existing sorter output in %s (cfg.reuseSorting = true).', sortOut);
+    status = 0;
+else
 % Save the raw binary file out to disk safely
 binary_file_path = fullfile(outDir, 'raw_recording.dat');
 fid = fopen(binary_file_path, 'wb');
@@ -170,11 +191,18 @@ fprintf(fid, '    rec_filtered = spr.bandpass_filter(rec, freq_min=%f, freq_max=
 fprintf(fid, '    rec_cmr = spr.common_reference(rec_filtered, reference="global", operator="median")\n');
 fprintf(fid, '    probe = pif.generate_linear_probe(num_elec=%d,ypitch=%d,contact_shapes="circle",contact_shape_params={"radius":%d})\n',...
     cfg.nChannels,cfg.contactPitchUm,cfg.contactRadiusUm);
-fprintf(fid, '    probe.set_device_channel_indices([%d])\n',...
-    cfg.deviceChannelIndices);
+devIdx = double(cfg.deviceChannelIndices(:)');
+if numel(devIdx) ~= cfg.nChannels || numel(unique(devIdx)) ~= cfg.nChannels
+    error('autoSpikeSort:devIdx', ['deviceChannelIndices must be %d unique values ' ...
+        '(got %d values, %d unique). Check the channel map.'], ...
+        cfg.nChannels, numel(devIdx), numel(unique(devIdx)));
+end
+% Write the whole vector as ONE list (fprintf with a vector argument would
+% repeat the line once per element, leaving only the last index)
+fprintf(fid, '    probe.set_device_channel_indices([%s])\n', strjoin(compose('%d', devIdx), ', '));
 fprintf(fid, '    rec_cmr = rec_cmr.set_probe(probe)\n');
 fprintf(fid, '    print("Running complete processing pipeline inside the container environment...")\n');
-fprintf(fid, '    sorting = ss.run_sorter("spykingcircus", rec_cmr, output_folder="/data/spykingcircus_output", verbose=True, remove_existing_folder=True)\n');
+fprintf(fid, '    sorting = ss.run_sorter("spykingcircus", rec_cmr, folder="/data/spykingcircus_output", verbose=True, remove_existing_folder=True)\n');
 fclose(fid);
 
 fprintf('Step 3: Launching Docker container outside of MATLAB...\n');
@@ -184,93 +212,72 @@ fprintf('Step 3: Launching Docker container outside of MATLAB...\n');
 docker_cmd = sprintf('docker run --rm -v "%s:/data" spikeinterface/spyking-circus-base:1.0.7 /bin/bash -c "pip install spikeinterface && python /data/run_pipeline.py"', outDir);
 % Execute via native Windows terminal (Zero MATLAB-Python thread crash exposure)
 [status, cmdout] = system(docker_cmd, '-echo');
+end
 
-% 4. Load the results back cleanly into MATLAB upon completion
-if status == 0
-    fprintf('Pipeline completed successfully! Reading sorting data back...\n');
-    si_sorters = py.importlib.import_module('spikeinterface.sorters');
-    sorting = si_sorters.read_sorter_folder(fullfile(outDir, 'spykingcircus_output'));
-else
+if status ~= 0
     error('Pipeline failed inside Docker container with error:\n%s', cmdout);
 end
 
+%% 4. Per-unit analysis in Docker: waveforms, locations, quality metrics ---------
+% Runs in the container like the sort: create_sorting_analyzer crashed MATLAB's
+% Python process. The results come back as plain CSV / binary files, so nothing
+% below needs Python. The analyzer recording matches rec_filt (uV, bandpassed,
+% no common reference) and keeps the original channel ids.
+fprintf('Step 4: Running the analyzer inside Docker...\n');
+exportDir = fullfile(outDir, 'export');
+if isfolder(exportDir), rmdir(exportDir, 's'); end
+writeAnalyzerScript(fullfile(outDir, 'run_analyzer.py'), cfg, fs, rawIds, rawGainsUV, rawOffsetsUV);
+docker_cmd = sprintf(['docker run --rm -v "%s:/data" spikeinterface/spyking-circus-base:1.0.7 ' ...
+    '/bin/bash -c "pip install spikeinterface pandas scipy && python /data/run_analyzer.py"'], outDir);
+[status, cmdout] = system(docker_cmd, '-echo');
+unitsCsv = fullfile(exportDir, 'units.csv');
+if status ~= 0 || ~isfile(unitsCsv)
+    error('autoSpikeSort:analyzer', 'Analyzer failed inside Docker container:\n%s', cmdout);
+end
 
-
-
+% Unit table (unit_id, extremum channel, contact, depth, quality metrics)
+opts = detectImportOptions(unitsCsv);
+if ismember('extremum_channel_id', opts.VariableNames)
+    opts = setvartype(opts, 'extremum_channel_id', 'char');
+end
+T = readtable(unitsCsv, opts);
+nUnits = height(T);
 say('%d units found.', nUnits);
 
 result = struct('file', nsxFile, 'fs', fs, 'siVersion', siVersion, 'sorter', cfg.sorter, ...
     'sorterKwargs', {kw}, 'channelIdsUsed', {usedIds}, 'badChannelIds', {badIds}, ...
     'segmentStartSamples', segStarts, 'segmentLengthsSamples', segLens, ...
-    'units', table(), 'spikeSamples', {{}}, 'spikeTimesSec', {{}}, 'cfg', cfg);
+    'units', table(), 'spikeSamples', {{}}, 'spikeTimesSec', {{}}, 'cfg', cfg, 'nevFile', '');
 if nUnits == 0
     warning('autoSpikeSort:none', 'Sorter returned no units.');
     save(fullfile(outDir, 'sorting_result.mat'), 'result', '-v7.3');
     return
 end
+ids = T.unit_id;
 
-%% 4. Per-unit analysis: waveforms, locations, quality metrics -------------------
-anDir = fullfile(outDir, 'analyzer');
-if isfolder(anDir), rmdir(anDir, 's'); end
-an = si.create_sorting_analyzer(sorting, rec_filt, pyargs('format', 'binary_folder', ...
-    'folder', anDir, 'sparse', true, 'method', 'radius', 'radius_um', cfg.sparsityRadiusUm));
-
-tryCompute(an, 'random_spikes', 'method', 'uniform', 'max_spikes_per_unit', int64(cfg.maxSpikesPerUnit));
-tryCompute(an, 'noise_levels');
-tryCompute(an, 'waveforms', 'ms_before', .5, 'ms_after', 1.2);
-tryCompute(an, 'templates');
-tryCompute(an, 'spike_amplitudes');
-tryCompute(an, 'unit_locations', 'method', 'center_of_mass');
-tryCompute(an, 'quality_metrics', 'metric_names', py.list({'num_spikes', 'firing_rate', ...
-    'presence_ratio', 'snr', 'isi_violation', 'amplitude_cutoff'}));
-
-uidObjs = cell(py.list(sorting.get_unit_ids().tolist()));
-ids = cellfun(@double, uidObjs(:));
-
-% Spike trains (0-based sample indices) -------------------------------------------
-spikeSamples = cell(nUnits, 1);
-for u = 1:nUnits
-    st = sorting.get_unit_spike_train(pyargs('unit_id', uidObjs{u}));
-    spikeSamples{u} = double(py.array.array('d', st.astype('float64').tolist()))';
-end
+% Spike trains (0-based sample indices on the concatenated timeline) -------------
+smp = readInt64(fullfile(exportDir, 'spike_samples.int64'));
+uix = readInt64(fullfile(exportDir, 'spike_units.int64'));
+spikeSamples = accumarray(uix + 1, smp, [nUnits 1], @(x) {sort(x)'});
+spikeSamples(cellfun(@isempty, spikeSamples)) = {zeros(1, 0)};
 nSpk = cellfun(@numel, spikeSamples);
 
 % Extremum channel (label only; sorting itself was probe-wide) ---------------------
-extLabel = repmat({''}, nUnits, 1);
-try
-    exCh = si.get_template_extremum_channel(an, pyargs('peak_sign', 'neg', 'outputs', 'id'));
-    extLabel = cellfun(@(x) pyStr(exCh.get(x)), uidObjs(:), 'UniformOutput', false);
-    pr =an.recording.get_probe();
-    contactIDs = an.recording.ids_to_indices(string(py.list(exCh.values)));
-    contactIDs = double(contactIDs) + 1;
-    all_positions = double(pr.contact_positions);
-    all_positions = all_positions(contactIDs, :);
-catch ME
-    warning('autoSpikeSort:ext', 'Extremum channel failed: %s', ME.message);
+if ismember('extremum_channel_id', T.Properties.VariableNames)
+    extLabel = T.extremum_channel_id;
+    extLabel(cellfun(@(x) isempty(x) || isequal(x, 'nan'), extLabel)) = {''};
+else
+    warning('autoSpikeSort:ext', 'Extremum channels unavailable (see Docker output).');
+    extLabel = repmat({''}, nUnits, 1);
 end
-
-% Depth along the probe axis (um from contact 1) ----------------------------------
-depthUm = nan(nUnits, 1);
-try
-    loc = an.get_extension('unit_locations').get_data();
-    nCol = double(loc.shape);
-    L = reshape(double(py.array.array('d', loc.flatten().tolist())), nCol(2), [])';
-    depthUm = L(:, 2);
-catch ME
-    warning('autoSpikeSort:loc', 'Unit locations unavailable: %s', ME.message);
+T.extremum_channel = str2double(extLabel);
+T.extremum_channel_id = string(extLabel);
+T.n_spikes = nSpk;
+for v = {'depth_um', 'contactID', 'position'}
+    if ~ismember(v{1}, T.Properties.VariableNames), T.(v{1}) = nan(nUnits, 1); end
 end
-
-T = table(ids, str2double(extLabel), string(extLabel), depthUm, nSpk, contactIDs', all_positions(:,2), 'VariableNames', ...
-    {'unit_id', 'extremum_channel', 'extremum_channel_id', 'depth_um', 'n_spikes', 'contactID', 'position'});
-
-try
-    csvPath = fullfile(outDir, 'quality_metrics.csv');
-    an.get_extension('quality_metrics').get_data().to_csv(csvPath, pyargs('index_label', 'unit_id'));
-    Q = readtable(csvPath);
-    T = outerjoin(T, Q, 'Keys', 'unit_id', 'Type', 'left', 'MergeKeys', true);
-catch ME
-    warning('autoSpikeSort:qm', 'Quality metrics unavailable: %s', ME.message);
-end
+T = movevars(T, {'extremum_channel', 'extremum_channel_id', 'depth_um', 'n_spikes', ...
+    'contactID', 'position'}, 'After', 'unit_id');
 
 % Automatic labels (nothing is removed; thresholds are in cfg) --------------------
 snr = getVar(T, 'snr');
@@ -284,7 +291,26 @@ lab(isNoise) = "noise";
 lab(isGood) = "good";
 T.auto_label = lab;
 
-%% 5. Save -------------------------------------------------------------------------
+%% 5. Write the sorted units to an OFS-compatible .nev ---------------------------
+% Look labels/channels up by unit_id (T rows are in unit order from units.csv).
+[~, rowOf] = ismember(ids, T.unit_id);
+T.nev_unit = zeros(height(T), 1);
+if cfg.saveNEV
+    if all(cellfun(@isempty, extLabel))
+        warning('autoSpikeSort:nev', 'No extremum channels, so no .nev was written.');
+    else
+        try
+            [result.nevFile, nevUnit] = exportSortedNEV(nsxFile, cfg, outDir, spikeSamples, ...
+                extLabel, lab(rowOf), mat_traces, rawIds, rawGainsUV, rawOffsetsUV, fs, segStarts);
+            T.nev_unit(rowOf) = nevUnit;
+        catch ME
+            warning('autoSpikeSort:nev', 'NEV export failed: %s', ME.message);
+        end
+    end
+end
+clear mat_traces
+
+%% 6. Save -------------------------------------------------------------------------
 result.units = T;
 result.spikeSamples = spikeSamples;
 result.spikeTimesSec = cellfun(@(x) x / fs, spikeSamples, 'UniformOutput', false);
@@ -317,11 +343,206 @@ d = struct( ...
     'snrMin', 4, 'isiViolMax', 0.5, 'ampCutoffMax', 0.2, 'minSpikes', 50, 'noiseSnr', 2.5, ...
     'nJobs', 1, ...                    % >1 is safest with pyenv ExecutionMode OutOfProcess
     'outDir', '', ...
-    'keepPreprocessed', true);
+    'keepPreprocessed', true, ...
+    'saveNEV', true, ...               % write sorted units to a .nev for Offline Sorter
+    'nevTemplate', '', ...             % '' -> <nsxFile base>.nev next to the .ns5
+    'nevOutFile', '', ...              % '' -> <outDir>/<nsxFile base>.nev
+    'nevPreSamples', 15, ...           % waveform samples before the spike time
+    'nevTimestampAt', 'peak', ...      % 'peak' | 'start' (first waveform sample)
+    'reuseSorting', false);            % true -> skip Docker if spykingcircus_output exists
 f = fieldnames(d);
 for i = 1:numel(f)
     if ~isfield(cfg, f{i}), cfg.(f{i}) = d.(f{i}); end
 end
+end
+
+function [nevFile, nevUnit] = exportSortedNEV(nsxFile, cfg, outDir, spikeSamples, extIds, ...
+    labels, traces, traceIds, gainsUV, offsetsUV, fs, segStarts)
+% Build an NEV struct from the sorting and save it with the modified saveNEV.
+% The header (basic, array and electrode info, digital/comment data) comes from
+% a template .nev of the same recording; only the spike packets are replaced.
+%   Electrode = ElectrodeID of the unit's extremum channel
+%   Unit      = 1,2,... per electrode in unit_id order; 'noise' units -> 0 (unsorted)
+%   Waveform  = bandpassed (cfg.freqMin-freqMax) data on that channel, in NEV digital units
+[folder, base] = fileparts(nsxFile);
+tmpl = cfg.nevTemplate;
+if isempty(tmpl), tmpl = fullfile(folder, [base '.nev']); end
+if ~isfile(tmpl)
+    error('No template .nev found (%s). Set cfg.nevTemplate.', tmpl);
+end
+nevFile = cfg.nevOutFile;
+if isempty(nevFile), nevFile = fullfile(outDir, [base '.nev']); end
+if strcmpi(nevFile, tmpl)
+    error('cfg.nevOutFile would overwrite the template .nev.');
+end
+
+say('Writing sorted units to %s', nevFile);
+NEV = openNEV(tmpl, 'nosave', 'nomat');
+nWf = (double(NEV.MetaTags.PacketBytes) - 8) / 2;      % samples per waveform in this file
+nPre = cfg.nevPreSamples;
+nevIDs = [NEV.ElectrodesInfo.ElectrodeID];
+
+% Sorted (concatenated) sample index -> NEV clock, per NS5 segment
+hdr = openNSx(nsxFile, 'noread');
+segTs = double(hdr.MetaTags.Timestamp(:)');
+if numel(segTs) ~= numel(segStarts)
+    warning('autoSpikeSort:nevSeg', ['NS5 header has %d segment timestamps but %d segments ' ...
+        'were sorted; using the first timestamp for all.'], numel(segTs), numel(segStarts));
+    segTs = repmat(segTs(1), 1, numel(segStarts));
+end
+nsxTicksPerSample = double(hdr.MetaTags.TimeRes) / fs;
+nevPerNsx = double(NEV.MetaTags.TimeRes) / double(hdr.MetaTags.TimeRes);
+
+% Same bandpass as SpikeInterface's bandpass_filter (Butterworth, order 5, zero-phase)
+[z, p, k] = butter(5, [cfg.freqMin cfg.freqMax] / (fs/2), 'bandpass');
+[sos, g] = zp2sos(z, p, k);
+
+nUnits = numel(spikeSamples);
+nevUnit = zeros(nUnits, 1);
+TS = cell(nUnits, 1); EL = TS; UN = TS; WF = TS;
+offs = (0:nWf-1)' - nPre;
+chans = unique(extIds(~cellfun(@isempty, extIds)));
+for c = 1:numel(chans)
+    col = find(strcmp(traceIds, chans{c}), 1);
+    eid = str2double(chans{c});
+    e = find(nevIDs == eid, 1);
+    if isempty(col) || isempty(e)
+        warning('autoSpikeSort:nevChan', 'Channel %s not found in the traces or template NEV; skipped.', chans{c});
+        continue
+    end
+    df = double(NEV.ElectrodesInfo(e).DigitalFactor);   % nV per bit
+    if ~(df > 0 && df < 1e4)
+        df = gainsUV(col) * 1000;
+        warning('autoSpikeSort:nevScale', 'Electrode %d: unusable DigitalFactor, using NS5 scale.', eid);
+    end
+    x = double(traces(:, col)) * gainsUV(col) + offsetsUV(col);
+    x = filtfilt(sos, g, x) * 1000 / df;                % uV -> NEV digital units
+    N = numel(x);
+
+    us = find(strcmp(extIds, chans{c}));
+    nSorted = 0;
+    for u = us(:)'
+        if labels(u) == "noise"
+            code = 0;
+        else
+            nSorted = nSorted + 1;
+            code = min(nSorted, 254);
+        end
+        nevUnit(u) = code;
+        s0 = round(spikeSamples{u}(:)');                % 0-based, concatenated timeline
+        wIdx = min(max(s0 + 1 + offs, 1), N);           % clamp at the edges
+        WF{u} = int16(x(wIdx));
+        [~, ~, seg] = histcounts(s0, [segStarts inf]);
+        tick = segTs(seg) + (s0 - segStarts(seg)) * nsxTicksPerSample;
+        if strcmpi(cfg.nevTimestampAt, 'start'), tick = tick - nPre * nsxTicksPerSample; end
+        TS{u} = round(max(tick, 0) * nevPerNsx);
+        EL{u} = repmat(eid, 1, numel(s0));
+        UN{u} = repmat(code, 1, numel(s0));
+    end
+    NEV.ElectrodesInfo(e).Units = min(nSorted, 255);
+end
+
+TS = [TS{:}]; EL = [EL{:}]; UN = [UN{:}]; WF = [WF{:}];
+[~, si] = sort(TS);
+NEV.Data.Spikes.TimeStamp = uint32(TS(si));
+NEV.Data.Spikes.Electrode = uint16(EL(si));
+NEV.Data.Spikes.Unit = uint8(UN(si));
+NEV.Data.Spikes.Waveform = WF(:, si);
+fields = fieldnames(NEV.Data);
+NEV.MetaTags.PacketCount = sum(structfun(@(a) numel(a.TimeStamp), ...
+    rmfield(NEV.Data, fields(structfun(@isempty, NEV.Data)))));
+
+if isfile(nevFile), delete(nevFile); end               % our own output; avoids saveNEV's prompt
+saveNEV(NEV, nevFile, 'noreport');
+say('NEV written: %d spikes on %d electrodes.', numel(TS), numel(chans));
+end
+
+function writeAnalyzerScript(path, cfg, fs, chanIds, gainsUV, offsetsUV)
+% Python run inside the container after the sort: builds the analyzer and
+% exports units.csv, spike_samples.int64 and spike_units.int64 to /data/export.
+lst = @(v, fmt) strjoin(compose(fmt, v(:)'), ', ');
+idsStr = strjoin(strcat('"', chanIds(:)', '"'), ', ');
+devIdx = double(cfg.deviceChannelIndices(:)');
+if isempty(devIdx), devIdx = 0:cfg.nChannels-1; end
+L = {
+'import os, shutil'
+'import numpy as np'
+'import pandas as pd'
+'import spikeinterface.core as si'
+'import spikeinterface.preprocessing as spr'
+'import spikeinterface.sorters as ss'
+'import probeinterface as pif'
+'if __name__ == "__main__":'
+sprintf('    si.set_global_job_kwargs(n_jobs=%d, chunk_duration="1s", progress_bar=False)', cfg.nJobs)
+sprintf('    ids = [%s]', idsStr)
+sprintf(['    rec = si.read_binary("/data/raw_recording.dat", sampling_frequency=%.10g, dtype="int16", ' ...
+    'num_channels=%d, channel_ids=ids, gain_to_uV=np.array([%s]), offset_to_uV=np.array([%s]))'], ...
+    fs, numel(chanIds), lst(gainsUV, '%.10g'), lst(offsetsUV, '%.10g'))
+sprintf('    rec = spr.bandpass_filter(rec, freq_min=%g, freq_max=%g, dtype="float32")', cfg.freqMin, cfg.freqMax)
+sprintf(['    probe = pif.generate_linear_probe(num_elec=%d, ypitch=%g, contact_shapes="circle", ' ...
+    'contact_shape_params={"radius": %g})'], cfg.nChannels, cfg.contactPitchUm, cfg.contactRadiusUm)
+sprintf('    probe.set_device_channel_indices([%s])', lst(devIdx, '%d'))
+'    rec = rec.set_probe(probe)'
+'    sorting = ss.read_sorter_folder("/data/spykingcircus_output", register_recording=False)'
+'    if os.path.isdir("/data/analyzer"):'
+'        shutil.rmtree("/data/analyzer")'
+'    os.makedirs("/data/export", exist_ok=True)'
+sprintf(['    an = si.create_sorting_analyzer(sorting, rec, format="binary_folder", folder="/data/analyzer", ' ...
+    'sparse=True, method="radius", radius_um=%g)'], cfg.sparsityRadiusUm)
+'    def comp(name, **kw):'
+'        try:'
+'            an.compute(name, **kw)'
+'        except Exception as e:'
+'            print(f"Extension {name} failed: {e}")'
+sprintf('    comp("random_spikes", method="uniform", max_spikes_per_unit=%d)', cfg.maxSpikesPerUnit)
+'    comp("noise_levels")'
+'    comp("waveforms", ms_before=0.5, ms_after=1.2)'
+'    comp("templates")'
+'    comp("spike_amplitudes")'
+'    comp("unit_locations", method="center_of_mass")'
+'    comp("quality_metrics", metric_names=["num_spikes", "firing_rate", "presence_ratio", "snr", "isi_violation", "amplitude_cutoff"])'
+'    uids = list(sorting.unit_ids)'
+'    df = pd.DataFrame({"unit_id": uids})'
+'    try:'
+'        ex = si.get_template_extremum_channel(an, peak_sign="neg", outputs="id")'
+'        exids = [str(ex[u]) for u in uids]'
+'        cidx = rec.ids_to_indices(exids)'
+'        df["extremum_channel_id"] = exids'
+'        df["contactID"] = cidx + 1'
+'        df["position"] = rec.get_channel_locations()[cidx, 1]'
+'    except Exception as e:'
+'        print(f"Extremum channel failed: {e}")'
+'    try:'
+'        df["depth_um"] = an.get_extension("unit_locations").get_data()[:, 1]'
+'    except Exception as e:'
+'        print(f"Unit locations unavailable: {e}")'
+'    try:'
+'        qm = an.get_extension("quality_metrics").get_data()'
+'        df = df.merge(qm, left_on="unit_id", right_index=True, how="left")'
+'    except Exception as e:'
+'        print(f"Quality metrics unavailable: {e}")'
+'    df.to_csv("/data/export/units.csv", index=False)'
+'    st = [np.asarray(sorting.get_unit_spike_train(unit_id=u), dtype=np.int64) for u in uids]'
+'    empty = [np.zeros(0, np.int64)]'
+'    np.concatenate(st + empty).tofile("/data/export/spike_samples.int64")'
+'    np.concatenate([np.full(len(x), i, np.int64) for i, x in enumerate(st)] + empty).tofile("/data/export/spike_units.int64")'
+'    print("Analyzer export done.")'
+};
+fid = fopen(path, 'w');
+fprintf(fid, '%s\n', L{:});
+fclose(fid);
+end
+
+function v = readInt64(path)
+fid = fopen(path, 'r', 'ieee-le');
+if fid < 0, error('autoSpikeSort:export', 'Missing analyzer export file %s', path); end
+v = double(fread(fid, inf, '*int64'));
+fclose(fid);
+end
+
+function v = pyVec(x)
+v = double(py.array.array('d', py.numpy.asarray(x).astype('float64').flatten().tolist()));
+v = v(:);
 end
 
 function si = loadSpikeInterface()

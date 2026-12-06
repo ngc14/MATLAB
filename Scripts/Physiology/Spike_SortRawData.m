@@ -280,11 +280,11 @@ for f = 1:sum(spikeChannels)
     if(~isempty(dataTime))
         sortedIDs = unique(ids);
         sortedIDs = sortedIDs(sortedIDs>0 & sortedIDs<255);
-        spikeTimes = cell(length(sortedIDs),1);
+        [allUnits,spikeTimes] = deal(cell(length(sortedIDs),1));
         segmentTimes = cell(1,length(startEventIdx));
         for u = 1:length(sortedIDs)
             dataUnits = dataTime(ids==sortedIDs(u));
-            %spikeTimes{u} = dataUnits;
+            allUnits{u} = dataUnits;
             for n = 1:length(startEventIdx)
                 [~, eventTimeInd] = min(abs(dataUnits-eventTimes_risingEdge(startEventIdx(n))));
                 [~, eventTimeEndInd] = min(abs(dataUnits-eventTimes_risingEdge(endEventIdx(n))));
@@ -464,9 +464,9 @@ for f = 1:sum(spikeChannels)
             '\Physiology\Results\',fullName,'.mat'];
         if(exist(fName,'file'))
             m = matfile(fName,"Writable",true);
-            save(fName,'sortedSpikeData','-append');%m.sortedSpikeData = sortedSpikeData;
+            save(fName,'sortedSpikeData','allUnits','-append');%m.sortedSpikeData = sortedSpikeData;
         else
-            save(fName,'sortedSpikeData');
+            save(fName,'sortedSpikeData','allUnits');
         end
         clear sortedSpikeData spikeTimes segmentTimes
     end

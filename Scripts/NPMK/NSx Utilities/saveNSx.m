@@ -42,22 +42,22 @@ if length(varargin) >= 2
 end
 
 
-disp('This script will save a new file with the proper .NSx extensions');
-disp('but you should retain the previous file. Do you acknowledge the');
-Accept = input('risk inherent in saving modified versions of data files? (Y/N)','s');
-if strcmpi(Accept,'y')
-else
-    disp('Ending Script...');
-    return
-end
+% disp('This script will save a new file with the proper .NSx extensions');
+% disp('but you should retain the previous file. Do you acknowledge the');
+% Accept = input('risk inherent in saving modified versions of data files? (Y/N)','s');
+% if strcmpi(Accept,'y')
+% else
+%     disp('Ending Script...');
+%     return
+% end
 
 %%
 % Write the basic header into the file
 %FullFile
 Debug = 0;
 
-if exist(FilePath)
-        if exist(FilePath)
+if exist(FilePath,'file')
+        if exist(FilePath,'file')
         disp('File already exists!');
         OverwritePrompt = input('Would you like to overwrite? (Y/N)','s');
         if strcmpi(OverwritePrompt,'y')
@@ -90,9 +90,14 @@ BytesInExtendedHeader = 2+2+16+1+1+2+2+2+2+16+4+4+2+4+4+2;
 if Paused == 1
     for SegmentCount = 1:NumberOfSegments
     [NumberOfChannels,LengthOfData{SegmentCount}] = size(NSx.Data{SegmentCount});
+    NSx.Data{SegmentCount} = checkInt16(NSx.Data{SegmentCount});
     end
 elseif Paused == 0
     [NumberOfChannels,LengthOfData] = size(NSx.Data);
+    NSx.Data = checkInt16(NSx.Data);
+end
+if numel(NSx.ElectrodesInfo) ~= NumberOfChannels
+    warning('ElectrodesInfo has %d entries but Data has %d rows.', numel(NSx.ElectrodesInfo), NumberOfChannels);
 end
 
 %Identify filespec
@@ -126,7 +131,7 @@ end
     end
 %Label
     Before = ftell(FileID);
-    fwrite(FileID, NSx.MetaTags.SamplingLabel);
+    fwrite(FileID, fixedChar(NSx.MetaTags.SamplingLabel,16),'uint8');
     After = ftell(FileID);
     if After-Before ~= 16 && Debug == 1
         disp('error label')
@@ -134,7 +139,7 @@ end
 %Comment
     Before = ftell(FileID);
     if ~isempty(NSx.MetaTags.Comment)
-        fwrite(FileID, NSx.MetaTags.Comment);
+        fwrite(FileID, fixedChar(NSx.MetaTags.Comment,256),'uint8');
     else
         fwrite(FileID, repmat(' ', 1, 256));
     end
@@ -144,7 +149,7 @@ end
     end
 %Period
     Before = ftell(FileID);
-    fwrite(FileID, (1/NSx.MetaTags.SamplingFreq)*30000, 'uint32');
+    fwrite(FileID, getPeriod(NSx), 'uint32');
     After = ftell(FileID);
     if After-Before ~= 4 && Debug == 1
         disp('error period')
@@ -192,7 +197,7 @@ for i = 1:NumberOfChannels
     try 
         fwrite(FileID, NSx.ElectrodesInfo(i).ElectrodeID,'uint16');
     catch
-        fwrite(FileID, i,'uint16');
+        fwrite(FileID, NSx.MetaTags.ChannelID(i),'uint16');
     end
     After = ftell(FileID);
     if After-Before ~= 2 && Debug == 1
@@ -201,7 +206,7 @@ for i = 1:NumberOfChannels
     % Electrode label
     Before = ftell(FileID);
     try
-        fwrite(FileID, NSx.ElectrodesInfo(i).Label);
+        fwrite(FileID, fixedChar(NSx.ElectrodesInfo(i).Label,16),'uint8');
     catch
         templabel = ['chan' num2str(i) '                '];
         templabel(17:end) = [];
@@ -214,7 +219,7 @@ for i = 1:NumberOfChannels
     % Physical connector
     Before = ftell(FileID);
     try
-        fwrite(FileID, NSx.ElectrodesInfo(i).ConnectorBank, 'uint8');
+        fwrite(FileID, double(NSx.ElectrodesInfo(i).ConnectorBank)-64, 'uint8'); % openNSx stores char(ID+64)
     catch
         if i > 0 && i <= 32
             fwrite(FileID, 1, 'uint8');
@@ -288,7 +293,7 @@ for i = 1:NumberOfChannels
 %Units
     Before = ftell(FileID);
     try
-        fwrite(FileID, NSx.ElectrodesInfo(i).AnalogUnits,'char');
+        fwrite(FileID, fixedChar(NSx.ElectrodesInfo(i).AnalogUnits,16),'uint8');
     catch
         fwrite(FileID, 'uv              ');
     end
@@ -366,6 +371,10 @@ for i = 1:NumberOfChannels
 end
 
 
+if ftell(FileID) ~= BytesInBasicHeader+NumberOfChannels*BytesInExtendedHeader
+    disp('Header length does not match BytesInHeaders');
+end
+
     %DataPackets
 if Paused == 0
     %Header
@@ -398,16 +407,38 @@ elseif Paused == 1
 end
 
 fclose(FileID);
+end % saveNSx
 
 
 
+function out = fixedChar(str, n)
+% Return str as exactly n uint8 bytes: truncated to n-1 characters,
+% then null-padded, so the field is always null terminated.
+str = uint8(char(str(:)'));
+z = find(str == 0, 1);
+if ~isempty(z), str = str(1:z-1); end
+str = str(1:min(end, n-1));
+out = zeros(1, n, 'uint8');
+out(1:numel(str)) = str;
+end
 
+function p = getPeriod(NSx)
+% Use the period stored in the original header (bytes 287-290) if available
+p = [];
+if isfield(NSx,'RawData') && isfield(NSx.RawData,'Headers')
+    H = uint8(NSx.RawData.Headers(:));
+    if numel(H) >= 290 && isequal(char(H(1:8)'), NSx.MetaTags.FileTypeID(1:8))
+        p = double(typecast(H(287:290),'uint32'));
+    end
+end
+if isempty(p)
+    p = round(30000/NSx.MetaTags.SamplingFreq);
+end
+end
 
-
-
-
-
-
-
-
-
+function d = checkInt16(d)
+if ~isa(d,'int16')
+    warning('Data is %s, not int16. If opened with ''uV'' the saved values will be wrong.', class(d));
+    d = int16(d);
+end
+end

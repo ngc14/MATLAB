@@ -158,7 +158,7 @@ for d = 1:length(dateArray)
                             % end
                             if(writeLabels)
                                 if(length(label) ~= numUnitsTrials)
-                                    disp([channelMats{e}+": "+num2str(length(labels))+" labels ,",num2str(numUnitsTrials)+" spikes"]);
+                                    disp([channelMats{e}+": "+num2str(length(label))+" labels ,",num2str(numUnitsTrials)+" spikes"]);
                                 end
                                 if(isfield(savedStruct.sortedSpikeData,'label'))
                                     savedStruct.label = [];

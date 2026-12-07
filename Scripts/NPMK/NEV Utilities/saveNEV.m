@@ -105,8 +105,10 @@ end
 
 % Validating and opening the writable file
 if exist(FilePath)
+    Overwrite = 1;
+    delete(FilePath);
 
-    if exist(FilePath)
+    if exist(FilePath) && 0
 
         disp('File already exists!');
         OverwritePrompt = input('Would you like to overwrite? (Y/N)','s');

@@ -153,7 +153,7 @@ switch(char(sessionDate))
         pulseLength(746)  = 0;
     case('2019_04_29')
         pulseLength(365)=0.01;
-         pulseLength(1425) = 0.01;
+        pulseLength(1425) = 0.01;
     case('06_10_2019')
         pulseLength(2329)= 0.01;
     case('02_07_2020')
@@ -186,9 +186,9 @@ switch(char(sessionDate))
         pulseLength(1146) = 0.01;
         pulseLength(1258) = 0.01;
     case('03_17_2020')
-         pulseLength(539) = 0.01;
-         pulseLength(649) = 0.01;
-         pulseLength(962) = 0.01;
+        pulseLength(539) = 0.01;
+        pulseLength(649) = 0.01;
+        pulseLength(962) = 0.01;
     case('09_17_2019')
         pulseLength(2558) = 0.01;
     case('06_11_2020')
@@ -277,199 +277,197 @@ end
 for f = 1:sum(spikeChannels)
     fullName = [monkey,'_', char(sessionDate),'_', num2str(f)];
     [dataTime, ids] = loadSpikeData(hFile,f);
-    if(~isempty(dataTime))
-        sortedIDs = unique(ids);
-        sortedIDs = sortedIDs(sortedIDs>0 & sortedIDs<255);
-        [allUnits,spikeTimes] = deal(cell(length(sortedIDs),1));
-        segmentTimes = cell(1,length(startEventIdx));
-        for u = 1:length(sortedIDs)
-            dataUnits = dataTime(ids==sortedIDs(u));
-            allUnits{u} = dataUnits;
-            for n = 1:length(startEventIdx)
-                [~, eventTimeInd] = min(abs(dataUnits-eventTimes_risingEdge(startEventIdx(n))));
-                [~, eventTimeEndInd] = min(abs(dataUnits-eventTimes_risingEdge(endEventIdx(n))));
-                if(dataUnits(eventTimeInd)<eventTimes_risingEdge(endEventIdx(n)) && ...
-                        dataUnits(eventTimeEndInd)>eventTimes_risingEdge(startEventIdx(n)))
-                    spikeTimes{u,n} = dataUnits(eventTimeInd:eventTimeEndInd);
-                    segmentTimes{u,n} = eventTimes_risingEdge(startEventIdx(n):endEventIdx(n));
-                else
-                    spikeTimes{u,n} = NaN;
-                    segmentTimes{u,n} = NaN(1,length(startEventIdx(n):endEventIdx(n)));
-                end
-            end
-        end
-        %% EXTRACT INFORMATION FROM ARDUINO OUTPUT FILE
-        if(~exist(['S:\Lab\', monkey, '\All Data\', monkey,'_', ...
-                char(sessionDate),'\Arduino\', monkey,'_',char(sessionDate), '.txt'],'file'))
-            if(~exist(['S:\Lab\', monkey, '\All Data\', monkey, '_', char(sessionDate), '\Arduino\'], 'dir'))
-                mkdir(['S:\Lab\', monkey, '\All Data\', monkey, '_', char(sessionDate), '\Arduino\']);
-            end
-            if(strcmp(monkey, 'Gilligan'))
-                copyfile(['S:\Lab\BehaveBackup\Monkey_Training\Gilligan_Macaque_110-16\Gilligan_',...
-                    datestr(sessionDate, 'mm_dd_yyyy'),'\Gilligan_',datestr(sessionDate, 'mm_dd_yyyy'),'.txt'],...
-                    ['S:\Lab\Gilligan\All Data\Gilligan_', char(sessionDate), '\Arduino\Gilligan_',char(sessionDate), '.txt']);
+    sortedIDs = unique(ids);
+    sortedIDs = sortedIDs(sortedIDs>0 & sortedIDs<255);
+    [allUnits,spikeTimes] = deal(cell(length(sortedIDs),1));
+    segmentTimes = cell(1,length(startEventIdx));
+    for u = 1:length(sortedIDs)
+        dataUnits = dataTime(ids==sortedIDs(u));
+        allUnits{u} = dataUnits;
+        for n = 1:length(startEventIdx)
+            [~, eventTimeInd] = min(abs(dataUnits-eventTimes_risingEdge(startEventIdx(n))));
+            [~, eventTimeEndInd] = min(abs(dataUnits-eventTimes_risingEdge(endEventIdx(n))));
+            if(dataUnits(eventTimeInd)<eventTimes_risingEdge(endEventIdx(n)) && ...
+                    dataUnits(eventTimeEndInd)>eventTimes_risingEdge(startEventIdx(n)))
+                spikeTimes{u,n} = dataUnits(eventTimeInd:eventTimeEndInd);
+                segmentTimes{u,n} = eventTimes_risingEdge(startEventIdx(n):endEventIdx(n));
             else
-                copyfile(['S:\Lab\BehaveBackup\Monkey_Training\Skipper_Macaque_152_17\Skipper_',...
-                    datestr(sessionDate, 'mm_dd_yyyy'),'\Skipper_',datestr(sessionDate, 'mm_dd_yyyy'),'.txt'],...
-                    ['S:\Lab\Skipper\All Data\Skipper_', char(sessionDate), '\Arduino\Skipper_',char(sessionDate), '.txt']);
+                spikeTimes{u,n} = NaN;
+                segmentTimes{u,n} = NaN(1,length(startEventIdx(n):endEventIdx(n)));
             end
         end
-        arduinoFilename = ['S:\Lab\', monkey, '\All Data\', monkey,'_',...
-            char(sessionDate),'\Arduino\', monkey,'_',char(sessionDate), '.txt'];
-        % Open the text file.
-        fileID = fopen(arduinoFilename,'r');
-        % Read columns of data according to the format.
-        dataArray = textscan(fileID, formatSpec, 'Delimiter', delimiter,  'ReturnOnError', false);
-        % Close the text file.
-        fclose(fileID);
-        fclose('all');
-        
-        % Create output variable
-        recordedTrial = [dataArray{1:end-1}];
-        % remove lines that are not task related (pause, headers)
-        recordedTrial = recordedTrial(ismember(recordedTrial(:,1), conds),:);
-        if ~isempty(relevantTrials)
-            recordedTrial=recordedTrial(relevantTrials(1):relevantTrials(end),:);
-        end
-        % Remove failed trials.
-        if(length(recordedTrial)~=max(size((segmentTimes))))
-            disp('Arduino file mistmatch trials, using digital lines');
-            segmentTimes = cell(1,length(startEventIdx));
-            for n = 1:length(startEventIdx)
-                segmentTimes{n} = eventTimes_risingEdge(startEventIdx(n):endEventIdx(n));
-            end
-            trialLength = endEventIdx-startEventIdx;
-            errorKeys = [3 4 5 6 7 8 9 10];
-            errorVals = {'False Start', 'Failed-to-Reach','Failed-to-Contact','Failed-to-Lift','Failed-to-Lift'...
-                'Failed-to-Hold','Failed-to-Replace','Failed-to-ReplaceHold'};
-            [~,mostSegments] = max(cellfun(@length, events));
-            mostSegments = events{mostSegments}(1:end-1);
-            errorCondSegs = cellfun(@(e) find(~contains(mostSegments,e)), events, 'UniformOutput',false);
-            errorDiffs = cellfun(@(a) -1.*ismember(1:length(mostSegments),a),errorCondSegs,'UniformOutput',false);
-            eKeys = cellfun(@(e) cumsum(ones(size(mostSegments)) + e), errorDiffs,'UniformOutput',false);
-            condKeys = containers.Map(conds,cellfun(@(k) unique(k(ismember(k,errorKeys))), eKeys, 'UniformOutput',false));
-            condVals = containers.Map(conds,cellfun(@(f) string(errorVals(~ismember(1:length(errorKeys),find(f~=0)))), errorDiffs,'UniformOutput',false));
-            
-            correctTrialIdx = pulseLength(endEventIdx)<0.05;
-            [~, hFile] = ns_OpenFile(filePath);
-            eventEntityID = find(cellfun(@strcmpi, {hFile.Entity.Reason}, repmat({'SMA 2'}, size({hFile.Entity.Reason}))));
-            [~, eventEntityInfo] = ns_GetEntityInfo(hFile, eventEntityID(end));
-            numCount = eventEntityInfo.ItemCount;
-            pulseVal = NaN(1, numCount);
-            SMA2Times = NaN(1, numCount);
-            for i = 1:numCount
-                [~, SMA2Times(i), pulseVal(i), ~] = ns_GetEventData(hFile, eventEntityID, i);
-            end
-            SMA2Times = SMA2Times(pulseVal == 32767);
-            eventEntityID = find(cellfun(@strcmpi, {hFile.Entity.Reason}, repmat({'SMA 3'}, size({hFile.Entity.Reason}))));
-            [~, eventEntityInfo] = ns_GetEntityInfo(hFile, eventEntityID(end));
-            numCount = eventEntityInfo.ItemCount;
-            pulseVal = NaN(1, numCount);
-            SMA3Times = NaN(1, numCount);
-            for i = 1:numCount
-                [~, SMA3Times(i), pulseVal(i), ~] = ns_GetEventData(hFile, eventEntityID, i);
-            end
-            SMA3Times = SMA3Times(pulseVal == 32767);
-            eventEntityID = find(cellfun(@strcmpi, {hFile.Entity.Reason}, repmat({'SMA 4'}, size({hFile.Entity.Reason}))));
-            [~, eventEntityInfo] = ns_GetEntityInfo(hFile, eventEntityID(end));
-            numCount = eventEntityInfo.ItemCount;
-            pulseVal = NaN(1, numCount);
-            SMA4Times = NaN(1, numCount);
-            for i = 1:numCount
-                [~, SMA4Times(i), pulseVal(i), ~] = ns_GetEventData(hFile, eventEntityID, i);
-            end
-            SMA4Times = SMA4Times(pulseVal == 32767);
-            if(length(SMA4Times)>length(SMA2Times))
-                SMA4TimesT = SMA4Times;
-                SMA4Times = SMA2Times;
-                SMA2Times = SMA4TimesT;
-            end
-            SMA2Times = SMA2Times(correctTrialIdx(trialLength>3 & trialLength~=5 | correctTrialIdx~=1 & trialLength==5));
-            [minVal,minInd]=arrayfun(@(a) min([min(abs(a-SMA3Times)),min(abs(a-SMA4Times))]),SMA2Times);
-
-            photocellInds = minVal>1;
-            essInds = minInd==1 & ~photocellInds;
-            succesfulTrials = cumsum(correctTrialIdx);
-            arduinoPseudoTable = cell(length(correctTrialIdx),length(errorKeys));
-            restInds = find(correctTrialIdx & trialLength==5);
-            moveConds = find(correctTrialIdx & trialLength~=5);
-            condInds = {moveConds(essInds),moveConds(~essInds & ~photocellInds),moveConds(photocellInds),restInds};
-            [~,maxSegConds] = max(cellfun(@length,events));
-            maxSegConds = events{maxSegConds};
-            for c = 1:length(conds)
-                arduinoPseudoTable(condInds{c},1) = conds(c);
-                segCondTimes = NaN(length(condInds{c}),length(maxSegConds));
-                matchedTrials = cellfun(@(t) [t(1:2), NaN(1,length(events{c})-length(t)),t(3:end)], ...
-                    segmentTimes(condInds{c}),'UniformOutput',false);
-                segCondTimes(:,ismember(maxSegConds,events{c})) = round(1000*...
-                    [zeros(length(condInds{c}),1),diff(cell2mat(matchedTrials'),1,2)],0);
-                arduinoPseudoTable(condInds{c},2:end-1) = num2cell(segCondTimes(:,3:size(arduinoPseudoTable,2)));
-                arduinoPseudoTable(condInds{c},end) = num2cell(succesfulTrials(condInds{c}));
-                if(strcmp(conds(c),"Rest"))
-                    arduinoPseudoTable(condInds{c},[2,end-1]) = arduinoPseudoTable(condInds{c},[end-1,2]);
-                end
-            end
-            failedTrials = ~correctTrialIdx;
-            startErrorRep = find([isempty(arduinoPseudoTable{1,1}) diff(failedTrials)]==1);
-            endErrorRep = find(diff(correctTrialIdx)==1);
-            if(length(startErrorRep)>length(endErrorRep))
-                startErrorRep = startErrorRep(1:end-1);
-                arduinoPseudoTable = arduinoPseudoTable(1:size(arduinoPseudoTable,1)-1,:);
-            end
-            for r = 1:length(startErrorRep)
-                trialRange = startErrorRep(r):endErrorRep(r);
-                arduinoPseudoTable(trialRange,1) = arduinoPseudoTable(endErrorRep(r)+1,1);
-                for t = 1:length(trialRange)
-                    arduinoPseudoTable(trialRange(t),2:length(segmentTimes{trialRange(t)})-1) = num2cell(...
-                        round(1000*diff(segmentTimes{trialRange(t)}(1:end-1)-eventTimes_risingEdge(startEventIdx(trialRange(t)))),0));
-                    currErrors = cell2mat(condVals.values(arduinoPseudoTable(trialRange(t),1)));
-                    errorInd = cell2mat(condKeys.values(arduinoPseudoTable(trialRange(t),1)))==length(segmentTimes{trialRange(t)})+1;
-                    arduinoPseudoTable(trialRange(t),find(errorInd,1)+1:end) = cellstr(currErrors(errorInd));
-                end
-            end
-            arduinoPseudoTable(cellfun(@(n) all(isnan(n)), arduinoPseudoTable)) = {''};
-            arduinoPseudoTable = cellfun(@char, cellfun(@string, arduinoPseudoTable,'UniformOutput',false), 'UniformOutput', false);
-            falseTrialIdx=false(size(arduinoPseudoTable,1),1); %%cellfun(@(s) strcmp(s,"False Start") | strcmp(s,"Failed-to-Reach") | isempty(s),arduinoPseudoTable(:,8),'UniformOutput',false);
-            correctTrialIdx = find(~falseTrialIdx);
-            sortedSpikeData.SpikeTimes= spikeTimes;
-            sortedSpikeData.SegTimes= segmentTimes(:,correctTrialIdx);
-            sortedSpikeData.Date= sessionDate;
-            sortedSpikeData.DataChannel= f;
-            sortedSpikeData.EventChannel= eventChannel;
-            sortedSpikeData.ArduinoData = arduinoPseudoTable(correctTrialIdx,:);
-            sortedSpikeData.Conditions= conds;
-            sortedSpikeData.ConditionSegments= events;
-            sortedSpikeData.Locations= "ARDUINO_OUTPUT_ERROR";
-        else
-            falseTrialIdx=false(size(recordedTrial,1),1);
-            correctTrialIdx = find(~falseTrialIdx);
-            %[row,~]=find(cellfun(@(x) removeShortSegs(x), recordedTrial(:,2:6)));
-            successfulTrial=recordedTrial(correctTrialIdx,[1:7,9]);
-            sortedSpikeData.SpikeTimes= spikeTimes;
-            sortedSpikeData.SegTimes= segmentTimes(:,correctTrialIdx);
-            sortedSpikeData.Date= sessionDate;
-            sortedSpikeData.DataChannel= f;
-            sortedSpikeData.EventChannel= eventChannel;
-            sortedSpikeData.ArduinoData= successfulTrial;
-            sortedSpikeData.Conditions= conds;
-            sortedSpikeData.ConditionSegments= events;
-            sortedSpikeData.Locations= unique(successfulTrial(:,end));
-        end
-        if(~exist(['S:\Lab\', monkey, '\All Data\', monkey,'_', char(sessionDate),...
-                '\Physiology\Results\'], 'dir'))
-            mkdir(['S:\Lab\', monkey, '\All Data\', monkey,'_', char(sessionDate),...
-                '\Physiology\Results\']);
-        end
-        fName = ['S:\Lab\', monkey, '\All Data\', monkey,'_', char(sessionDate),...
-            '\Physiology\Results\',fullName,'.mat'];
-        if(exist(fName,'file'))
-            m = matfile(fName,"Writable",true);
-            save(fName,'sortedSpikeData','allUnits','-append');%m.sortedSpikeData = sortedSpikeData;
-        else
-            save(fName,'sortedSpikeData','allUnits');
-        end
-        clear sortedSpikeData spikeTimes segmentTimes
     end
+    %% EXTRACT INFORMATION FROM ARDUINO OUTPUT FILE
+    if(~exist(['S:\Lab\', monkey, '\All Data\', monkey,'_', ...
+            char(sessionDate),'\Arduino\', monkey,'_',char(sessionDate), '.txt'],'file'))
+        if(~exist(['S:\Lab\', monkey, '\All Data\', monkey, '_', char(sessionDate), '\Arduino\'], 'dir'))
+            mkdir(['S:\Lab\', monkey, '\All Data\', monkey, '_', char(sessionDate), '\Arduino\']);
+        end
+        if(strcmp(monkey, 'Gilligan'))
+            copyfile(['S:\Lab\BehaveBackup\Monkey_Training\Gilligan_Macaque_110-16\Gilligan_',...
+                datestr(sessionDate, 'mm_dd_yyyy'),'\Gilligan_',datestr(sessionDate, 'mm_dd_yyyy'),'.txt'],...
+                ['S:\Lab\Gilligan\All Data\Gilligan_', char(sessionDate), '\Arduino\Gilligan_',char(sessionDate), '.txt']);
+        else
+            copyfile(['S:\Lab\BehaveBackup\Monkey_Training\Skipper_Macaque_152_17\Skipper_',...
+                datestr(sessionDate, 'mm_dd_yyyy'),'\Skipper_',datestr(sessionDate, 'mm_dd_yyyy'),'.txt'],...
+                ['S:\Lab\Skipper\All Data\Skipper_', char(sessionDate), '\Arduino\Skipper_',char(sessionDate), '.txt']);
+        end
+    end
+    arduinoFilename = ['S:\Lab\', monkey, '\All Data\', monkey,'_',...
+        char(sessionDate),'\Arduino\', monkey,'_',char(sessionDate), '.txt'];
+    % Open the text file.
+    fileID = fopen(arduinoFilename,'r');
+    % Read columns of data according to the format.
+    dataArray = textscan(fileID, formatSpec, 'Delimiter', delimiter,  'ReturnOnError', false);
+    % Close the text file.
+    fclose(fileID);
+    fclose('all');
+
+    % Create output variable
+    recordedTrial = [dataArray{1:end-1}];
+    % remove lines that are not task related (pause, headers)
+    recordedTrial = recordedTrial(ismember(recordedTrial(:,1), conds),:);
+    if ~isempty(relevantTrials)
+        recordedTrial=recordedTrial(relevantTrials(1):relevantTrials(end),:);
+    end
+    % Remove failed trials.
+    if(length(recordedTrial)~=max(size((segmentTimes))))
+        disp('Arduino file mistmatch trials, using digital lines');
+        segmentTimes = cell(1,length(startEventIdx));
+        for n = 1:length(startEventIdx)
+            segmentTimes{n} = eventTimes_risingEdge(startEventIdx(n):endEventIdx(n));
+        end
+        trialLength = endEventIdx-startEventIdx;
+        errorKeys = [3 4 5 6 7 8 9 10];
+        errorVals = {'False Start', 'Failed-to-Reach','Failed-to-Contact','Failed-to-Lift','Failed-to-Lift'...
+            'Failed-to-Hold','Failed-to-Replace','Failed-to-ReplaceHold'};
+        [~,mostSegments] = max(cellfun(@length, events));
+        mostSegments = events{mostSegments}(1:end-1);
+        errorCondSegs = cellfun(@(e) find(~contains(mostSegments,e)), events, 'UniformOutput',false);
+        errorDiffs = cellfun(@(a) -1.*ismember(1:length(mostSegments),a),errorCondSegs,'UniformOutput',false);
+        eKeys = cellfun(@(e) cumsum(ones(size(mostSegments)) + e), errorDiffs,'UniformOutput',false);
+        condKeys = containers.Map(conds,cellfun(@(k) unique(k(ismember(k,errorKeys))), eKeys, 'UniformOutput',false));
+        condVals = containers.Map(conds,cellfun(@(f) string(errorVals(~ismember(1:length(errorKeys),find(f~=0)))), errorDiffs,'UniformOutput',false));
+
+        correctTrialIdx = pulseLength(endEventIdx)<0.05;
+        [~, hFile] = ns_OpenFile(filePath);
+        eventEntityID = find(cellfun(@strcmpi, {hFile.Entity.Reason}, repmat({'SMA 2'}, size({hFile.Entity.Reason}))));
+        [~, eventEntityInfo] = ns_GetEntityInfo(hFile, eventEntityID(end));
+        numCount = eventEntityInfo.ItemCount;
+        pulseVal = NaN(1, numCount);
+        SMA2Times = NaN(1, numCount);
+        for i = 1:numCount
+            [~, SMA2Times(i), pulseVal(i), ~] = ns_GetEventData(hFile, eventEntityID, i);
+        end
+        SMA2Times = SMA2Times(pulseVal == 32767);
+        eventEntityID = find(cellfun(@strcmpi, {hFile.Entity.Reason}, repmat({'SMA 3'}, size({hFile.Entity.Reason}))));
+        [~, eventEntityInfo] = ns_GetEntityInfo(hFile, eventEntityID(end));
+        numCount = eventEntityInfo.ItemCount;
+        pulseVal = NaN(1, numCount);
+        SMA3Times = NaN(1, numCount);
+        for i = 1:numCount
+            [~, SMA3Times(i), pulseVal(i), ~] = ns_GetEventData(hFile, eventEntityID, i);
+        end
+        SMA3Times = SMA3Times(pulseVal == 32767);
+        eventEntityID = find(cellfun(@strcmpi, {hFile.Entity.Reason}, repmat({'SMA 4'}, size({hFile.Entity.Reason}))));
+        [~, eventEntityInfo] = ns_GetEntityInfo(hFile, eventEntityID(end));
+        numCount = eventEntityInfo.ItemCount;
+        pulseVal = NaN(1, numCount);
+        SMA4Times = NaN(1, numCount);
+        for i = 1:numCount
+            [~, SMA4Times(i), pulseVal(i), ~] = ns_GetEventData(hFile, eventEntityID, i);
+        end
+        SMA4Times = SMA4Times(pulseVal == 32767);
+        if(length(SMA4Times)>length(SMA2Times))
+            SMA4TimesT = SMA4Times;
+            SMA4Times = SMA2Times;
+            SMA2Times = SMA4TimesT;
+        end
+        SMA2Times = SMA2Times(correctTrialIdx(trialLength>3 & trialLength~=5 | correctTrialIdx~=1 & trialLength==5));
+        [minVal,minInd]=arrayfun(@(a) min([min(abs(a-SMA3Times)),min(abs(a-SMA4Times))]),SMA2Times);
+
+        photocellInds = minVal>1;
+        essInds = minInd==1 & ~photocellInds;
+        succesfulTrials = cumsum(correctTrialIdx);
+        arduinoPseudoTable = cell(length(correctTrialIdx),length(errorKeys));
+        restInds = find(correctTrialIdx & trialLength==5);
+        moveConds = find(correctTrialIdx & trialLength~=5);
+        condInds = {moveConds(essInds),moveConds(~essInds & ~photocellInds),moveConds(photocellInds),restInds};
+        [~,maxSegConds] = max(cellfun(@length,events));
+        maxSegConds = events{maxSegConds};
+        for c = 1:length(conds)
+            arduinoPseudoTable(condInds{c},1) = conds(c);
+            segCondTimes = NaN(length(condInds{c}),length(maxSegConds));
+            matchedTrials = cellfun(@(t) [t(1:2), NaN(1,length(events{c})-length(t)),t(3:end)], ...
+                segmentTimes(condInds{c}),'UniformOutput',false);
+            segCondTimes(:,ismember(maxSegConds,events{c})) = round(1000*...
+                [zeros(length(condInds{c}),1),diff(cell2mat(matchedTrials'),1,2)],0);
+            arduinoPseudoTable(condInds{c},2:end-1) = num2cell(segCondTimes(:,3:size(arduinoPseudoTable,2)));
+            arduinoPseudoTable(condInds{c},end) = num2cell(succesfulTrials(condInds{c}));
+            if(strcmp(conds(c),"Rest"))
+                arduinoPseudoTable(condInds{c},[2,end-1]) = arduinoPseudoTable(condInds{c},[end-1,2]);
+            end
+        end
+        failedTrials = ~correctTrialIdx;
+        startErrorRep = find([isempty(arduinoPseudoTable{1,1}) diff(failedTrials)]==1);
+        endErrorRep = find(diff(correctTrialIdx)==1);
+        if(length(startErrorRep)>length(endErrorRep))
+            startErrorRep = startErrorRep(1:end-1);
+            arduinoPseudoTable = arduinoPseudoTable(1:size(arduinoPseudoTable,1)-1,:);
+        end
+        for r = 1:length(startErrorRep)
+            trialRange = startErrorRep(r):endErrorRep(r);
+            arduinoPseudoTable(trialRange,1) = arduinoPseudoTable(endErrorRep(r)+1,1);
+            for t = 1:length(trialRange)
+                arduinoPseudoTable(trialRange(t),2:length(segmentTimes{trialRange(t)})-1) = num2cell(...
+                    round(1000*diff(segmentTimes{trialRange(t)}(1:end-1)-eventTimes_risingEdge(startEventIdx(trialRange(t)))),0));
+                currErrors = cell2mat(condVals.values(arduinoPseudoTable(trialRange(t),1)));
+                errorInd = cell2mat(condKeys.values(arduinoPseudoTable(trialRange(t),1)))==length(segmentTimes{trialRange(t)})+1;
+                arduinoPseudoTable(trialRange(t),find(errorInd,1)+1:end) = cellstr(currErrors(errorInd));
+            end
+        end
+        arduinoPseudoTable(cellfun(@(n) all(isnan(n)), arduinoPseudoTable)) = {''};
+        arduinoPseudoTable = cellfun(@char, cellfun(@string, arduinoPseudoTable,'UniformOutput',false), 'UniformOutput', false);
+        falseTrialIdx=false(size(arduinoPseudoTable,1),1); %%cellfun(@(s) strcmp(s,"False Start") | strcmp(s,"Failed-to-Reach") | isempty(s),arduinoPseudoTable(:,8),'UniformOutput',false);
+        correctTrialIdx = find(~falseTrialIdx);
+        sortedSpikeData.SpikeTimes= spikeTimes;
+        sortedSpikeData.SegTimes= segmentTimes(:,correctTrialIdx);
+        sortedSpikeData.Date= sessionDate;
+        sortedSpikeData.DataChannel= f;
+        sortedSpikeData.EventChannel= eventChannel;
+        sortedSpikeData.ArduinoData = arduinoPseudoTable(correctTrialIdx,:);
+        sortedSpikeData.Conditions= conds;
+        sortedSpikeData.ConditionSegments= events;
+        sortedSpikeData.Locations= "ARDUINO_OUTPUT_ERROR";
+    else
+        falseTrialIdx=false(size(recordedTrial,1),1);
+        correctTrialIdx = find(~falseTrialIdx);
+        %[row,~]=find(cellfun(@(x) removeShortSegs(x), recordedTrial(:,2:6)));
+        successfulTrial=recordedTrial(correctTrialIdx,[1:7,9]);
+        sortedSpikeData.SpikeTimes= spikeTimes;
+        sortedSpikeData.SegTimes= segmentTimes(:,correctTrialIdx);
+        sortedSpikeData.Date= sessionDate;
+        sortedSpikeData.DataChannel= f;
+        sortedSpikeData.EventChannel= eventChannel;
+        sortedSpikeData.ArduinoData= successfulTrial;
+        sortedSpikeData.Conditions= conds;
+        sortedSpikeData.ConditionSegments= events;
+        sortedSpikeData.Locations= unique(successfulTrial(:,end));
+    end
+    if(~exist(['S:\Lab\', monkey, '\All Data\', monkey,'_', char(sessionDate),...
+            '\Physiology\Results\'], 'dir'))
+        mkdir(['S:\Lab\', monkey, '\All Data\', monkey,'_', char(sessionDate),...
+            '\Physiology\Results\']);
+    end
+    fName = ['S:\Lab\', monkey, '\All Data\', monkey,'_', char(sessionDate),...
+        '\Physiology\Results\',fullName,'.mat'];
+    if(exist(fName,'file'))
+        m = matfile(fName,"Writable",true);
+        save(fName,'sortedSpikeData','allUnits','-append');%m.sortedSpikeData = sortedSpikeData;
+    else
+        save(fName,'sortedSpikeData','allUnits');
+    end
+    clear sortedSpikeData spikeTimes segmentTimes
 end
 fclose('all');
 end

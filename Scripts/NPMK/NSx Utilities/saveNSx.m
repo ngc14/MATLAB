@@ -57,7 +57,9 @@ end
 Debug = 0;
 
 if exist(FilePath,'file')
-        if exist(FilePath,'file')
+    Overwrite = 1;
+    delete(FilePath);
+    if exist(FilePath,'file') && 0
         disp('File already exists!');
         OverwritePrompt = input('Would you like to overwrite? (Y/N)','s');
         if strcmpi(OverwritePrompt,'y')
@@ -66,7 +68,7 @@ if exist(FilePath,'file')
         else
             return
         end
-        end
+    end
 end
 
 clear Overwrite

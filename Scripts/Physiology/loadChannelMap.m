@@ -1,15 +1,15 @@
 function chMap = loadChannelMap(sessionDir)
 hFilePath = dir([sessionDir,'\*.nev']);
-hFilePath = hFilePath(cellfun(@(s) ~contains(s,["stim","withdraw"],'IgnoreCase',true) & ...
+hFilePath = hFilePath(cellfun(@(s) ~contains(s,["stim","sort","withdraw"],'IgnoreCase',true) & ...
     contains(s,["Gilligan","Skipper"]), {hFilePath.name}));
 dirPath = dir(hFilePath(1).folder);
 noteFiles = dirPath(find(cellfun(@(f) contains(f,"_Note"),{dirPath.name}),1)).name;
-notesLines = readlines(hFilePath.folder+"\"+noteFiles);
+notesLines = readlines(hFilePath(1).folder+"\"+noteFiles);
 infoLines = notesLines(contains(notesLines,"Channel")|contains(notesLines,"Electrode"));
-[res,hFile] = ns_OpenFile([hFilePath.folder,'\',hFilePath.name],'single');
+[res,hFile] = ns_OpenFile([hFilePath(1).folder,'\',hFilePath(1).name],'single');
 if(strcmp(res, 'ns_OK'))
     oldCI = [];
-    chMapR = {hFile.Entity.Label};
+    chMapR = [hFile.Entity.Label];
     chMapR = chMapR(~cellfun(@isempty,chMapR));
     chs = cellfun(@(r) cell2mat(regexp(r,'(\d+)(?!.*\d)','match')),chMapR,'Uniformoutput',false);
     chs = chs(~cellfun(@isempty,chs));

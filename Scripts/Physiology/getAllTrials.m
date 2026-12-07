@@ -8,7 +8,7 @@ else
     chMap{1} = {};
     chMap{2} = {};
     if(chMapLoad)
-        chMap = loadChannelMap(fileparts(sessionDir(1).folder));
+        chMap = loadChannelMap(fileparts(erase(sessionDir(1).folder,'\Site_'+digitsPattern)));
     end
     [~,sortInd]= sort(str2double(regexp(string({sessionDir.name}), '\d+(?=\.\w+$)', 'match', 'once'))); %[~,sortInd] = natsort({sessionDir.name});
     sessionDir = sessionDir(sortInd);

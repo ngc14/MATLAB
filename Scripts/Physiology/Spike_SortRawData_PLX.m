@@ -29,7 +29,7 @@ nFiles = nFiles(~[nFiles.isdir]);
 [~,nSort]= sort([nFiles.datenum],'descend');
 nFiles = nFiles(nSort);
 
-nevFilesInd = cellfun(@(a) strcmp(a(regexp(a, '\.'):end), '.nev'), {nFiles.name});
+nevFilesInd = cellfun(@(a) strcmp(a(regexp(a, '\.'):end), '.nev') & ~contains(a,'stim'), {nFiles.name});
 nevFiles = nFiles(nevFilesInd);
 nevInd = 1;
 filePath = ['S:\Lab\Gilligan\All Data\Gilligan_',sessionDate,'\Physiology\',nevFiles(nevInd).name];

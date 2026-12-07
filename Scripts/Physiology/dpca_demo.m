@@ -28,7 +28,7 @@ goodTrialInds = cellfun(@(p,t) cellfun(@(a,b) mean(a(max(1,b(1)):max(1,b(end))),
     mean(a(max(1,b(1)):max(1,b(end))),'omitnan') < 200 * range(b) *params.binSize,num2cell(p,1)',...
     num2cell(findBins(t,params.bins),2)),tPhys{:,contains(tPhys.Properties.VariableNames,"PSTH_")},forwardTimes,'UniformOutput',false);
 
-tableInds = all(cellfun(@sum,goodTrialInds)>=sTrials,2);
+tableInds = sum(cellfun(@sum,goodTrialInds)>=sTrials,2)>=(length(conditions)-1);
 allSegs= tPhys{tableInds,contains(tPhys.Properties.VariableNames,"Segs_"+params.condAbbrev.values)};
 tablePSTHD = tPhys{tableInds,contains(tPhys.Properties.VariableNames,"PSTH_"+params.condAbbrev.values)};
 somatotopicID = tPhys{tableInds,"Somatotopy"};
@@ -108,7 +108,7 @@ dpca_plot(firingRatesAverage, W, V, @dpca_plot_default,'explainedVar', explVar, 
     'time', params.bins(plotTime),'timeEvents', timeEvents,'timeMarginalization', 2,'legendSubplot', 16);
 %% Step 4: dPCA with regularization
 %load('optimalLambda'), noise covariance matrix Cnoise provides substantial regularization itself (even with lambda=0).
-somaIndex = true(length(somatotopicID),1);%nLocations(:,1)*ImagingParameters.px2mm < 4 & nLocations(:,1)*ImagingParameters.px2mm >2 ;%somaIndex = (somatotopicID=="Arm" | somatotopicID=="Hand" | somatotopicID == "Trunk");% | somatotopicID == "Face"); %true(size(somatotopicID));
+somaIndex = ismember(somatotopicID,["Arm","Hand"]);%nLocations(:,1)*ImagingParameters.px2mm < 4 & nLocations(:,1)*ImagingParameters.px2mm >2 ;%somaIndex = (somatotopicID=="Arm" | somatotopicID=="Hand" | somatotopicID == "Trunk");% | somatotopicID == "Face"); %true(size(somatotopicID));
 %somaIndex = allLocations(:,1).*ImagingParameters.px2mm >10.5;% & allLocations(:,1).*ImagingParameters.px2mm <=10.5;
 optimalLambda = dpca_optimizeLambda(firingRatesAverage(somaIndex,:,plotTime,:),firingRates(somaIndex,:,plotTime,:,:),...
     trialNum(somaIndex,:,:),'combinedParams', combinedParams, 'simultaneous', false,'numRep', 10);

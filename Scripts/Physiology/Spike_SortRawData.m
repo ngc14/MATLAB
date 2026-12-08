@@ -471,5 +471,9 @@ switch(sessionDate)
         pulseLength(2477) = 0.01;
     case('2023_08_09')
         pulseLength(2)=0.01;
+    case('2023_08_10')
+        pulseLength(1)= 0.02;
+        pulseLength(195) = 0.06;
+        pulseLength(196) = 0.02;
 end
 end

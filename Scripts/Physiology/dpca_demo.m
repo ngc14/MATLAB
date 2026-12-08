@@ -13,7 +13,7 @@ plotTime= [-.75,1];
 combinedParams = {{1,[1 2]},{2}};%{{1,[1 3]},{2,[2,3]},{3},{[1,2],[1,2,3]}};
 margNames = {'Condition','Condition-Invariant'};%{'Condition','Somatotopy','Movement-Invariant','Cond/Soma Interaction'};
 margColours = [23 100 171; 200 160 43; 150 150 150; 180 25 180]/256;
-conditions = ["Extra Small Sphere","Large Sphere","Photocell"];
+conditions = ["Large Sphere","Photocell"];
 params = PhysRecording(conditions,.01,.15,-6,6,containers.Map(conditions,repmat({"StartReach"},1,length(conditions))));
 allSegsL = params.condSegMap.values;
 [~,maxSegL]= max(cellfun(@length,allSegsL));
@@ -28,7 +28,7 @@ goodTrialInds = cellfun(@(p,t) cellfun(@(a,b) mean(a(max(1,b(1)):max(1,b(end))),
     mean(a(max(1,b(1)):max(1,b(end))),'omitnan') < 200 * range(b) *params.binSize,num2cell(p,1)',...
     num2cell(findBins(t,params.bins),2)),tPhys{:,contains(tPhys.Properties.VariableNames,"PSTH_")},forwardTimes,'UniformOutput',false);
 
-tableInds = sum(cellfun(@sum,goodTrialInds)>=sTrials,2)>=(length(conditions)-1);
+tableInds = all(cellfun(@sum,goodTrialInds)>=sTrials,2);
 allSegs= tPhys{tableInds,contains(tPhys.Properties.VariableNames,"Segs_"+params.condAbbrev.values)};
 tablePSTHD = tPhys{tableInds,contains(tPhys.Properties.VariableNames,"PSTH_"+params.condAbbrev.values)};
 somatotopicID = tPhys{tableInds,"Somatotopy"};

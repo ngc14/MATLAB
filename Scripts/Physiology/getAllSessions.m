@@ -56,7 +56,7 @@ parfor  i = 1:numSites
     resDir = resDir(~ismember({resDir.name}, {'.', '..'}));
     if(~ismember(du,badSession))
         try
-            if(any([resDir.isdir]))
+            if(any([resDir.isdir] & cellfun(@(n) startsWith(n,"Site"), {resDir.name})))
                 resDir = dir(physDir+"Results\" + "Site_"+num2str(currSession.Site)+"\*.mat");
             end
             if(isempty(resDir))

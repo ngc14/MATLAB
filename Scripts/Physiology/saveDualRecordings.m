@@ -1,5 +1,5 @@
-sessionDate = '2023_08_09';% 2023_06_02, 2023_08_04
-siteNum = 292;% 244, 290
+sessionDate = '2023_08_10';% 2023_06_02, 2023_08_04
+siteNum = 294;% 244, 290
 sortDir = 'C:\Users\ngc14\Desktop\TODO-Spike_Sort\Skipper\resorted\';
 NEVName = [sortDir,'Skipper_',sessionDate,'_0001-01.nev'];
 NSxName = [sortDir,'Skipper_',sessionDate,'_0001.ns5'];

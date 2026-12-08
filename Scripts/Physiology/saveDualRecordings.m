@@ -18,8 +18,7 @@ for f = 1:length(fe)
     splitNSx.MetaTags.ChannelCount = numel(splitNSx.MetaTags.ChannelID);
     newNSx = replace(NSxName,'.ns5',['_Site_',num2str(siteNum+(f-1)),'.ns5']);
     saveNSx(splitNSx, newNSx);
-    clear splitNSx
-    %movefile(newNSx,['S:\Lab\Skipper\All Data\Skipper_',sessionDate,'\Physiology\']);
+    clear splitNSx;
     %% ---------------- NEV ----------------
     splitNEV = NEV;
     splitNEV.ElectrodesInfo = splitNEV.ElectrodesInfo(~cellfun(@isempty,{NEV.ElectrodesInfo.ConnectorBank}));
@@ -47,5 +46,7 @@ for f = 1:length(fe)
     labelSingleUnits(sessionDate,'Skipper');
     movefile(['S:\Lab\Skipper\All Data\Skipper_',sessionDate,'\Physiology\Results\*.mat'],...
        ['S:\Lab\Skipper\All Data\Skipper_',sessionDate,'\Physiology\Results\Site_',num2str(siteNum+(f-1))]);
+    movefile(newNSx,['S:\Lab\Skipper\All Data\Skipper_',sessionDate,'\Physiology\']);
+    clear badSpk;
 end
 fclose('all');

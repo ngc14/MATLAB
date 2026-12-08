@@ -88,7 +88,7 @@ end
 firingRates(isnan(firingRates)) = 0;
 firingRatesAverage = mean(firingRates, length(size(firingRates)),'omitnan');
 timeEventConds = cell2mat(cellfun(@(i) mean(params.bins(i),1,'omitnan'),...
-    cellfun(@(s) fix(s(:,~all(isnan(s),1))),segInds,'UniformOutput',false)','UniformOutput',false));
+    cellfun(@(s) fix(s(all(~isnan(s),2),:)),segInds,'UniformOutput',false)','UniformOutput',false));
 timeEvents = [mean(timeEventConds(:,1:2),1,'omitnan'),median(timeEventConds(:,3:4),1,'omitnan')];
 clear tablePSTHD tempCircle mRefMask monkeyMask;
 %% Step 1: PCA of the dataset
@@ -108,7 +108,7 @@ dpca_plot(firingRatesAverage, W, V, @dpca_plot_default,'explainedVar', explVar, 
     'time', params.bins(plotTime),'timeEvents', timeEvents,'timeMarginalization', 2,'legendSubplot', 16);
 %% Step 4: dPCA with regularization
 %load('optimalLambda'), noise covariance matrix Cnoise provides substantial regularization itself (even with lambda=0).
-somaIndex = ismember(somatotopicID,["Arm","Hand"]);%nLocations(:,1)*ImagingParameters.px2mm < 4 & nLocations(:,1)*ImagingParameters.px2mm >2 ;%somaIndex = (somatotopicID=="Arm" | somatotopicID=="Hand" | somatotopicID == "Trunk");% | somatotopicID == "Face"); %true(size(somatotopicID));
+somaIndex = ismember(somatotopicID,["Arm","Hand","Trunk"]);%nLocations(:,1)*ImagingParameters.px2mm < 4 & nLocations(:,1)*ImagingParameters.px2mm >2 ;%somaIndex = (somatotopicID=="Arm" | somatotopicID=="Hand" | somatotopicID == "Trunk");% | somatotopicID == "Face"); %true(size(somatotopicID));
 %somaIndex = allLocations(:,1).*ImagingParameters.px2mm >10.5;% & allLocations(:,1).*ImagingParameters.px2mm <=10.5;
 optimalLambda = dpca_optimizeLambda(firingRatesAverage(somaIndex,:,plotTime,:),firingRates(somaIndex,:,plotTime,:,:),...
     trialNum(somaIndex,:,:),'combinedParams', combinedParams, 'simultaneous', false,'numRep', 10);
@@ -124,6 +124,17 @@ dpca_plot(firingRatesAverage(somaIndex,:,plotTime,:), W, V, @dpca_plot_default, 
 Z =  bsxfun(@minus, reshape(firingRatesAverage(somaIndex,:,plotTime),sum(somaIndex),[])', mean(firingRatesAverage(somaIndex,:,plotTime),[2,3])')* W;
 %%
 bins = -2:params.binSize:2.5;
+avgPSTH = cellfun(@squeeze,num2cell(firingRatesAverage,[1 3]),'UniformOutput',false);
+colors = [1 0 0; 1 .7 0; 0 0 1];
+figure();
+tiledlayout(1,length(conditions));
+for c = 1:length(conditions)
+    nexttile(); hold on;
+    arrayfun(@(p) plot([p,p],[0 5], 'k--'),timeEvents); title(conditions(c)); xlim([min(params.bins),max(params.bins)]);
+    shadedErrorBar(params.bins,avgPSTH{c},{@(m) mean(m,1,'omitnan'), @(s) std(s,0,1,'omitnan')/sqrt(size(s,1))},'lineProps',{'Color',colors(c,:),'LineWidth',2});
+    xlim([min(bins), max(bins)]);
+end
+%%
 figure();
 unitPSTHS= cellfun(@(m) mean(m(findBins(-2,params.bins):findBins(2.5,params.bins),:),2,'omitnan'), tPhys.PSTH_P,'UniformOutput',false);
 unitNormPSTHS = cell2mat(cellfun(@(u) u./max(u), unitPSTHS,'UniformOutput', false)')';
@@ -235,7 +246,6 @@ cb.Ticks = linspace(cb.Limits(1),cb.Limits(end),6);
 cb.TickLabels = arrayfun(@num2str,linspace(cLim(1),cLim(end),6),'UniformOutput',false);
 %% 2. Transform / Project TRIAL-AVERAGED PETHs (X) into dPCA space
 targMarg =2; targNum =2;
-colors = [1 0 0; 1 .7 0; 0 0 1];
 phaseWindowSz = 0.2;
 phaseAlign = num2cell(find(contains(maxSegL,["GoSignal","StartReach","StartHold","StartWithdraw"])));
 phaseWin = {[0, phaseWindowSz],[-phaseWindowSz*(3/4),phaseWindowSz*(1/4)],[-phaseWindowSz*(5/4), -phaseWindowSz*(1/4)],[-phaseWindowSz*(3/4),phaseWindowSz*(1/4)]};

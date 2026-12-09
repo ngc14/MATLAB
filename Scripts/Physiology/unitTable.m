@@ -2,7 +2,7 @@ conditions = ["Extra Small Sphere", "Large Sphere", "Photocell"];
 params = PhysRecording(string(conditions),.01,.15,-6,6,containers.Map(conditions,...
     {"StartReach","StartReach","StartReach"}));
 winSz = .2; pVal=0.05;
-savePath = "S:\Lab\ngc14\Working\Revisions\PSTHS_ESS\";
+savePath = "S:\Lab\ngc14\Working\dPCA\PMd";
 phaseNames = categorical(["Go", "Reach", "Hold","Withdraw"],'Ordinal',true);
 taskAlign = containers.Map(conditions,{{["GoSignal" "StartHold"]},{["GoSignal","StartHold"]},...
     {["GoSignal","StartHold"]}});
@@ -16,7 +16,7 @@ maxSegL = allSegs{maxSegL};
 condPhaseAlign = containers.Map(conditions,cellfun(@(s) arrayfun(@(p) s(~contains(s,"Replace") & contains(s,string(p))), phaseNames,'Uniformoutput',false),allSegs,'UniformOutput',false));
 %%
 [siteDateMap, siteSegs, siteTrialPSTHS, ~, siteChannels, chMaps,~,~,errs]=...
-    getAllSessions(params,"Single","PMd","");
+    getAllSessions(params,"Single",["M1","PMd"],"");
 %% unit somatotopy and channel number
 siteRep =cellfun(@(r,t) r(find(t+(double(ismember(r,"Face"))*100)==min(t+(double(ismember(r,"Face"))*100)),1,'first')),siteDateMap.SiteRep,siteDateMap.Thresh,'UniformOutput', false);
 siteRep(cellfun(@isempty,siteRep)) = {"Face"};
@@ -25,7 +25,7 @@ allCondCue = cellfun(@(c) cellfun(@(a) cellfun(@(t) findBins(mean(t(:,contains(m
     c,'UniformOutput',false),siteSegs,'UniformOutput',false);
 normBaseline = cellfun(@(p,t) cellfun(@(a,n) max(1,mean(a(:,n(find(~isnan(n),1)):n(find(~isnan(n),1))+(3/params.binSize),:),2,'omitnan')),...
     p,t,'UniformOutput',false),num2cell([siteTrialPSTHS{:}],2),num2cell([allCondCue{:}],2),"UniformOutput",false);
-normPSTH = cellfun(@(cp,nb) cellfun(@(p,b)p./b,cp,nb,'UniformOutput',false),num2cell([siteTrialPSTHS{:}],2),...
+normPSTH = cellfun(@(cp,nb) cellfun(@(p,b)mean(p./b,3,'omitnan'),cp,nb,'UniformOutput',false),num2cell([siteTrialPSTHS{:}],2),...
     normBaseline,'Uniformoutput', false);
 normPSTH = num2cell(vertcat(normPSTH{:}),1);
 chUnitMap = cellfun(@(m) m{end},chMaps,'UniformOutput',false);

@@ -13,7 +13,7 @@ plotTime= [-.75,1];
 combinedParams = {{1,[1 2]},{2}};%{{1,[1 3]},{2,[2,3]},{3},{[1,2],[1,2,3]}};
 margNames = {'Condition','Condition-Invariant'};%{'Condition','Somatotopy','Movement-Invariant','Cond/Soma Interaction'};
 margColours = [23 100 171; 200 160 43; 150 150 150; 180 25 180]/256;
-conditions = ["Large Sphere","Photocell"];
+conditions = ["Extra Small Sphere","Large Sphere","Photocell"];
 params = PhysRecording(conditions,.01,.15,-6,6,containers.Map(conditions,repmat({"StartReach"},1,length(conditions))));
 allSegsL = params.condSegMap.values;
 [~,maxSegL]= max(cellfun(@length,allSegsL));
@@ -90,7 +90,7 @@ firingRatesAverage = mean(firingRates, length(size(firingRates)),'omitnan');
 timeEventConds = cell2mat(cellfun(@(i) mean(params.bins(i),1,'omitnan'),...
     cellfun(@(s) fix(s(all(~isnan(s),2),:)),segInds,'UniformOutput',false)','UniformOutput',false));
 timeEvents = [mean(timeEventConds(:,1:2),1,'omitnan'),median(timeEventConds(:,3:4),1,'omitnan')];
-clear tablePSTHD tempCircle mRefMask monkeyMask;
+clear tempCircle mRefMask monkeyMask;
 %% Step 1: PCA of the dataset
 [W,~,~] = svd(firingRatesAverage(:,:), 'econ');
 dpca_plot(firingRatesAverage, W, W, @dpca_plot_default);
@@ -122,27 +122,6 @@ dpca_plot(firingRatesAverage(somaIndex,:,plotTime,:), W, V, @dpca_plot_default, 
     'whichMarg', whichMarg,'time', params.bins(plotTime),'timeEvents', timeEvents,'timeMarginalization', 2,...
     'legendSubplot', {16,params.condNames},'ylims',[]);
 Z =  bsxfun(@minus, reshape(firingRatesAverage(somaIndex,:,plotTime),sum(somaIndex),[])', mean(firingRatesAverage(somaIndex,:,plotTime),[2,3])')* W;
-%%
-bins = -2:params.binSize:2.5;
-avgPSTH = cellfun(@squeeze,num2cell(firingRatesAverage,[1 3]),'UniformOutput',false);
-colors = [1 0 0; 1 .7 0; 0 0 1];
-figure();
-tiledlayout(1,length(conditions));
-for c = 1:length(conditions)
-    nexttile(); hold on;
-    arrayfun(@(p) plot([p,p],[0 5], 'k--'),timeEvents); title(conditions(c)); xlim([min(params.bins),max(params.bins)]);
-    shadedErrorBar(params.bins,avgPSTH{c},{@(m) mean(m,1,'omitnan'), @(s) std(s,0,1,'omitnan')/sqrt(size(s,1))},'lineProps',{'Color',colors(c,:),'LineWidth',2});
-    xlim([min(bins), max(bins)]);
-end
-%%
-figure();
-unitPSTHS= cellfun(@(m) mean(m(findBins(-2,params.bins):findBins(2.5,params.bins),:),2,'omitnan'), tPhys.PSTH_P,'UniformOutput',false);
-unitNormPSTHS = cell2mat(cellfun(@(u) u./max(u), unitPSTHS,'UniformOutput', false)')';
-[~,sortVals] = max(unitNormPSTHS,[],2);
-[~,sv]= sort(params.bins(sortVals));
-imagesc(unitNormPSTHS(sv,:)); colormap('jet')
-xticks(findBins(bins(1):.5:bins(end),bins));
-xticklabels(arrayfun(@(a) bins(a),xticks,'UniformOutput',false))
 %%
 mStep = 55.65;
 minBinPerc = 5;

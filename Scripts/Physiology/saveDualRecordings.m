@@ -1,5 +1,5 @@
-sessionDate = '2023_08_10';% 2023_06_02, 2023_08_04
-siteNum = 294;% 244, 290
+sessionDate = '2023_08_17';% 2023_06_02, 2023_08_04
+siteNum = 302;% 244, 290
 sortDir = 'C:\Users\ngc14\Desktop\TODO-Spike_Sort\Skipper\resorted\';
 NEVName = [sortDir,'Skipper_',sessionDate,'_0001-01.nev'];
 NSxName = [sortDir,'Skipper_',sessionDate,'_0001.ns5'];
@@ -47,6 +47,6 @@ for f = 1:length(fe)
     movefile(['S:\Lab\Skipper\All Data\Skipper_',sessionDate,'\Physiology\Results\*.mat'],...
        ['S:\Lab\Skipper\All Data\Skipper_',sessionDate,'\Physiology\Results\Site_',num2str(siteNum+(f-1))]);
     movefile(newNSx,['S:\Lab\Skipper\All Data\Skipper_',sessionDate,'\Physiology\']);
-    clear badSpk;
+    clear badSpk splitNEV badSpk;
 end
 fclose('all');

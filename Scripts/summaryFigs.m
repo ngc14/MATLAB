@@ -11,14 +11,21 @@ phaseNames = categorical(["Go","Go", "Reach", "Hold","Withdraw"],'Ordinal',true)
 phaseWindows = repmat({{[-.5,-.5+winSz],[0, winSz],[-winSz*(3/4),winSz*(1/4)],...
     [-winSz*(5/4), -winSz*(1/4)],[-winSz*(1/4),winSz*(3/4)]}},1,length(conditions));
 phaseWindows{strcmp(conditions,"Photocell")}{phaseNames=="Hold"}= [-winSz/2 0];
+
+phaseNames(end+1:end+10) = "Reach";
+for c = 1:length(phaseWindows)
+    phaseWindows{c}(end+1:end+10) = ...
+        {[-0.2500,-0.2000],[-0.2000,-0.1500],[-0.1500,-0.1000],[-0.1000,-0.0500],[-0.0500,0],...
+        [0,0.0500],[0.0500,0.1000],[0.1000,0.1500],[0.1500,0.2000],[0.2000,0.2500]};
+end
 condPhaseAlign = containers.Map(conditions,cellfun(@(s) arrayfun(@(p) s(max(1,find(~contains(s,"Replace") & contains(s,string(p))))), ...
     phaseNames,'Uniformoutput',false),allSegs,'UniformOutput',false));
-
 [~,maxSegL]= max(cellfun(@length,allSegs));
 maxSegL = allSegs{maxSegL};
 [siteDateMap, siteSegs, siteTrialPSTHS, ~, siteChannels, chMaps,~,~,errs]=...
     getAllSessions(params,"Single",["M1","PMd"],"");
 %% unit somatotopy and channel number
+monkeys = unique(siteDateMap.Monkey);
 g = @(x,y,c)GetPointLineDistance(x,y,c(1),c(2),c(3),c(4));
 allLocations = [siteDateMap.x,siteDateMap.y];
 siteRep =cellfun(@(r,t) r(find(t==min(t+(double(ismember(r,"Face"))*100)),1)),siteDateMap.SiteRep,siteDateMap.Thresh,'UniformOutput', false);
@@ -55,9 +62,9 @@ typeUnits = cellfun(@(rg,v,t) sum(cumprod([cell2mat(rg)==1 & cell2mat(t)==1 & ce
 for t = 1:length(typeUnits)
     typeUnits{t}(typeUnits{t}>3) = 0;
 end
-monkeys =["Gilligan","Skipper"];
 siteMasks = dictionary;
 vMask = dictionary;
+siteStart = 0;
 for m = 1:length(monkeys)
     [~, monkeyMask, ~] = getMonkeyInfo("S:\Lab\",string(monkeys(m)),"M1",true);
     vMask(monkeys(m)) = {monkeyMask};
@@ -79,10 +86,16 @@ for m = 1:length(monkeys)
             (currSite(1)+mm.siteRadius+mm.tileBuffer))= mm.poolCircle;
         tempCircle = tempCircle(mm.tileBuffer:end-(mm.tileBuffer+1),...
             mm.tileBuffer:end-(mm.tileBuffer+1));
-        siteMasks{i} = tempCircle & poly2mask(verticies(vCells{i},2),...
+        siteMasks{siteStart+i} = tempCircle & poly2mask(verticies(vCells{i},2),...
             verticies(vCells{i},1),size(tempCircle,1),size(tempCircle,2));
     end
+    siteStart = length(siteMasks.keys);
 end
+tUnits = cellfun(@cell2mat,tUnits, 'UniformOutput',false);
+site2Units = mapSites2Units(cellfun(@length,siteChannels)',siteDateMap.Site);
+monkey2Units = mapSites2Units(cellfun(@length,siteChannels)',siteDateMap.Monkey);
+domain2Units = mapSites2Units(cellfun(@length,siteChannels)',cell2mat(siteDateMap.Domain));
+avgUnitPSTHS = cellfun(@(c) cell2mat(cellfun(@(m) mean(m,3,'omitnan'),c,'UniformOutput',false)), siteTrialPSTHS, 'UniformOutput',false);
 %% sig units over time
 winSz = 5*params.binSize;
 testWindow = -3:winSz:4;
@@ -103,11 +116,8 @@ arrayfun(@(p) plot([p,p],[0 1],'k--'), sTimes(isbetween(sTimes,testWindow(1),tes
 % tUnit = repmat({cell2mat(siteChannels)'>16},length(conditions),1);
 % tUnit = cellfun(@(t) cell2mat(t),tUnits,'UniformOutput',false);
 % tUnit = cellfun(@(t) t==3,typeUnits,'UniformOutput',false);
-site2Units = mapSites2Units(cellfun(@length,siteChannels)',siteDateMap.Site);
-monkey2Units = mapSites2Units(cellfun(@length,siteChannels)',siteDateMap.Monkey);
-siteIndsUnits = ismember(site2Units,siteDateMap.Site(strcmp(cell2mat(siteDateMap.Domain),"M1")));
-avgUnitPSTHS = cellfun(@(c) cell2mat(cellfun(@(m) mean(m,3,'omitnan'),c,'UniformOutput',false)), siteTrialPSTHS, 'UniformOutput',false);
-tUnit = cellfun(@(t) siteIndsUnits & vertcat(t{:}), tUnits,'UniformOutput',false);
+tUnit = cellfun(@(t) strcmp(domain2Units,"M1") & t, tUnits,'UniformOutput',false);
+
 figure()
 tiledlayout(1,2)
 clrs = [1 0 0; .8 .5 0; 0 0 .8; .6 .6 .6];
@@ -115,14 +125,16 @@ for t = 1:2
     if(t==1)
         plotPSTH = cellfun(@(v) vertcat(v{:}), normPSTH,'UniformOutput',false);
         titleName = "Baseline Normalized: [TrialInitiate to +2s]";
+        yL = 3;
     elseif(t==2)
         plotPSTH = avgUnitPSTHS;
         titleName = "Non-normalized";
+        yL = 6+(21*double(t==2));
     elseif(t==3)
 
     end
     % titleName = titleName + " Non- selective: " + num2str(cellfun(@(t) sum(t==3)./length(t),typeUnits),2);
-    nexttile(); hold on;  yL = 6+(21*double(t==2));
+    nexttile(); hold on;  
     for c = 1:length(conditions)
         shadedErrorBar(params.bins,plotPSTH{c}(tUnit{c}>0,:),{@(m) mean(m,1,'omitnan'), @(s) std(s,0,1,'omitnan')/sqrt(size(s,1))},'lineProps',{'Color',clrs(c,:),'LineWidth',2})
         title(titleName);xlim([min(params.bins),max(params.bins)]);yL = max(yL,1+max(mean(plotPSTH{c},1,'omitnan')+3*(...
@@ -133,9 +145,10 @@ for t = 1:2
     arrayfun(@(p) plot([p,p],[0 yL], 'Color','k','LineStyle','--'),mean(cell2mat(cellfun(@cell2mat,sumSegs,'UniformOutput',false)'),1,'omitnan'));
 end
 %% spatial maps
+monk = "Gilligan";
 W = cellfun(@(c) cellfun(@(s) s{1},c,'UniformOutput',false), avgPhase, 'UniformOutput',false);
 W = cellfun(@(c) cell2mat(cellfun(@(s) [s{:}], c, 'Uniformoutput',false)), W, 'UniformOutput',false);
-cLim = [1 3];
+cLim = [1 2];
 cSteps = 256;
 cMap = [flipud([repmat(linspace(.9,0,cSteps/2)',1,2), ones(cSteps/2,1)]);[ones(cSteps/2,1), repmat(linspace(.9,0,cSteps/2)',1,2)]];
 cMap = colormap(parula(cSteps));
@@ -143,31 +156,32 @@ cMap = colormap(parula(cSteps));
 %cMap = cMap(1:cSteps,:);
 taskIndex = any(cell2mat(tUnits),2);
 cMap = [.85,.85,.85;cMap; 1,1,1; .3,.3,.3];
-uv= find(strcmp(siteDateMap.Monkey,"Skipper") & siteDateMap.Site~=240);
-tiledlayout(length(conditions),length(phaseNames),'TileIndexing','columnmajor','TileSpacing','compact');
+uv=  find(siteDateMap.Monkey==monk);
+uv = uv(siteDateMap{uv,'Site'}~=240);
+ui = monkey2Units==monk & site2Units~=240;
+figure('Units','normalized','Position',[0 0 1 1]);
 FRMapFig = cell(length(conditions),length(phaseNames));
-for m = 1:length(phaseNames)
+for m = 6:15%length(phaseNames)
     for c = 1:length(conditions)
-        nexttile(); hold on; axis ij;
+        subplot(length(conditions),10,m-5 + 10*(c-1));hold on; axis ij;
         wVals = W{c}(:,m).*((tUnits{c})./(tUnits{c}));%W{c}(:,m)
-        spVals = groupsummary(wVals(monkey2Units=="Skipper" & site2Units~=240),mapSites2Units(cellfun(@length,siteChannels(uv)'),uv),'mean')%./sum(cell2mat(vertcat(tUnits{c}))./cell2mat(vertcat(tUnits{c})),'omitnan');
+        spVals = groupsummary(wVals(ui),site2Units(ui),'mean');%./sum(cell2mat(vertcat(tUnits{c}))./cell2mat(vertcat(tUnits{c})),'omitnan');
         z = spVals - mean(spVals);          % Deviations from the mean
-        title(phaseNames(m));
-        [FRMapFig{m,c},ogCM] = mapUnitVals(vMask{"Skipper"}{1},siteMasks(1:length(uv)),...
+        if(c==1)title([string(phaseNames(m));"("+erase(cell2mat(cellfun(@num2str,phaseWindows{c}(m),'UniformOutput',false)),' ')+")"]);end
+        [FRMapFig{m,c},ogCM] = mapUnitVals(vMask{monk}{1},siteMasks(uv),...
             spVals,false(1,length(uv)),false,cSteps,cLim);
-        beginCrop = find(any(~all(FRMapFig{m,c}==ones(1,1,3)*.3,3),1),1,'first');
-        beginCrop = 180;
+        beginCrop = find(any(~all(FRMapFig{m,c}==ones(1,1,3),3),1),1,'first');
         FRMapFig{m,c} = FRMapFig{m,c}(:,beginCrop:find(any(~all(FRMapFig{m,c}==ones(1,1,3),3),1),1,'last'),:);
         FRMapFig{m,c} = rgb2ind(FRMapFig{m,c},ogCM);
         plotFig = ind2rgb(FRMapFig{m,c},cMap(1+all(ogCM(1,:)~=cMap(1,:)):end,:));
         imshow(plotFig); colormap(cMap); colorbar('off');
-        bnds = arrayfun(@(b) bwboundaries(siteMasks{b}), find(isnan(spVals)), 'UniformOutput',false);
+        bnds = arrayfun(@(b) bwboundaries(siteMasks{b}), (uv(isnan(spVals))), 'UniformOutput',false);
         cellfun(@(tr) plot(tr{1}(:,2)-beginCrop, tr{1}(:,1), 'LineStyle','--', 'LineWidth',.5,...
             'Color','k'),bnds,'UniformOutput',false);
     end
 end
 cb = colorbar;
-cb.Location = 'westoutside';
+cb.Location = 'south';
 cb.Ticks = linspace(cb.Limits(1),cb.Limits(end),6);
 cb.TickLabels = arrayfun(@num2str,linspace(cLim(1),cLim(end),6),'UniformOutput',false);
 %% peak FRs
@@ -186,6 +200,10 @@ for c = 1:length(conditions)
         arrayfun(@(p) plot([p,p],[0 size(unitNormPSTHS,1)], 'k--','LineWidth',2), findBins(mean(cell2mat(sumSegs{c}),1,'omitnan'),bins));
         xticks(findBins(bins(1):.5:bins(end),bins));
         xticklabels(arrayfun(@(a) bins(a),xticks,'UniformOutput',false));
-        ylim([0,sum(cellfun(@length,siteChannels(dInd)))]);
+        ylim([sum(all(isnan(unitNormPSTHS(:,findBins(bins,params.bins))),2)),sum(cellfun(@length,siteChannels(dInd)))]);
+        yl=ylim;
+        yticks([min(yl):100:max(yl)]);
+        yticklabels([0:100:length(yticks)*100]);
     end
+    saveFigures(gcf,savePath,"Heatmap-"+conditions(c),[]);
 end

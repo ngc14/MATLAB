@@ -29,8 +29,8 @@ goodTrialInds = cellfun(@(p,t) cellfun(@(a,b) mean(a(max(1,b(1)):max(1,b(end))),
     num2cell(findBins(t,params.bins),2)),tPhys{:,contains(tPhys.Properties.VariableNames,"PSTH_")},forwardTimes,'UniformOutput',false);
 
 tableInds = all(cellfun(@sum,goodTrialInds)>=sTrials,2);
-allSegs= tPhys{tableInds,contains(tPhys.Properties.VariableNames,"Segs_"+params.condAbbrev.values)};
-tablePSTHD = tPhys{tableInds,contains(tPhys.Properties.VariableNames,"PSTH_"+params.condAbbrev.values)};
+allSegs= tPhys{tableInds,contains(tPhys.Properties.VariableNames,"Segs_"+newC)};%params.condAbbrev.values)};
+tablePSTHD = tPhys{tableInds,contains(tPhys.Properties.VariableNames,"PSTH_"+newC)};%params.condAbbrev.values)};
 somatotopicID = tPhys{tableInds,"Somatotopy"};
 monkeyInd = tPhys{tableInds,"Monkey"};
 allLocations = tPhys{tableInds,["X","Y"]};
@@ -72,6 +72,7 @@ for m = 1:length(monkeys)
 end
 segInds = cellfun(@(n) n(:,arrayfun(@(c)find(strcmp(maxSegL,c)),["GoSignal","StartReach","StartHold","StartWithdraw"])),cellfun(@cell2mat,...
     num2cell(cellfun(@(aa) findBins(mean(aa,1,'omitnan'),params.bins),allSegs,'UniformOutput',false),1),'Uniformoutput',false),'UniformOutput',false);
+%%
 firingRates= cellfun(@(v,g) permute(cell2mat(reshape(cellfun(@(d,i) downsampleTrials(resize(sqrt(d(:,:)),[size(d,1),max(sTrials*2,sum(i))],...
     'FillValue',0),sTrials)',v,g,'Uniformoutput',false),1,1,[])),[3 1 2]),num2cell(tablePSTHD,1), num2cell(goodTrialInds(tableInds,:),1),'UniformOutput',false);
 firingRates = squeeze(cellfun(@squeeze,num2cell(cellfun(@squeeze,num2cell(cat(4,firingRates{:}),[2,3]),'UniformOutput',false),4),'UniformOutput',false));

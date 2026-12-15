@@ -17,9 +17,6 @@ condPhaseAlign = containers.Map(conditions,cellfun(@(s) arrayfun(@(p) s(max(1,fi
 [~,maxSegL]= max(cellfun(@length,allSegs));
 maxSegL = allSegs{maxSegL};
 
-frames=-5:.05:4;
-condWind = containers.Map(conditions,repmat({repmat({"StartReach"},1,length(frames))},1,length(conditions)));
-winds = repmat({arrayfun(@(f) [f,f+.025],frames,'UniformOutput',false)},1,length(conditions));
 [siteDateMap, siteSegs, siteTrialPSTHS, ~, siteChannels, chMaps,~,~,errs]=...
     getAllSessions(params,"Single",["M1","PMd"],"");
 %% unit somatotopy and channel number
@@ -51,7 +48,6 @@ sSegs = cellfun(@(c)cellfun(@(s) {s},c,'UniformOutput',false),sumSegs,'UniformOu
 [~,tUnits] = cellfun(@(tb,tc) cellfun(@(b,cn) ttestTrials(b,cn,1,true,pVal),tb,tc,'UniformOutput',false),taskBaseline,taskFR,'UniformOutput', false);
 [~,phaseFR] = calculatePhases(params,condPhaseAlign,phaseWindows,sSegs,siteTrialPSTHS,false,true);
 [~,avgPhase] = calculatePhases(params,condPhaseAlign,phaseWindows,sSegs,normPSTH,false,false);
-[~,tFR] = calculatePhases(params,condWind,winds,sSegs,normPSTH,false,false);
 rAUC = cellfun(@(c) cellfun(@(a) a{1}{:,contains(string(phaseNames),"Reach")},c,'UniformOutput',false), phaseFR, 'UniformOutput',false);
 gAUC = cellfun(@(c) cellfun(@(a) a{1}{:,contains(string(phaseNames),"Hold")},c,'UniformOutput',false), phaseFR, 'UniformOutput',false);
 [gsubr,rgInds] = cellfun(@(cr,cg) cellfun(@(r,g) ttestTrials({{r}},{{g}},1,true,0.05),cr,cg,'UniformOutput',false),rAUC,gAUC, 'UniformOutput',false);
@@ -95,7 +91,6 @@ site2Units = mapSites2Units(cellfun(@length,siteChannels)',siteDateMap.Site);
 monkey2Units = mapSites2Units(cellfun(@length,siteChannels)',siteDateMap.Monkey);
 domain2Units = mapSites2Units(cellfun(@length,siteChannels)',cell2mat(siteDateMap.Domain));
 avgUnitPSTHS = cellfun(@(c) cell2mat(cellfun(@(m) mean(m,3,'omitnan'),c,'UniformOutput',false)), siteTrialPSTHS, 'UniformOutput',false);
-normPSTH = cellfun(@(v) vertcat(v{:}), normPSTH,'UniformOutput',false);
 %% sig units over time
 winSz = 5*params.binSize;
 testWindow = -3:winSz:4;
@@ -123,7 +118,7 @@ tiledlayout(1,2)
 clrs = [1 0 0; .8 .5 0; 0 0 .8; .6 .6 .6];
 for t = 1:2
     if(t==1)
-        plotPSTH = normPSTH;
+        plotPSTH = cellfun(@(v) vertcat(v{:}), normPSTH,'UniformOutput',false);
         titleName = "Baseline Normalized: [TrialInitiate to +2s]";
         yL = 3;
     elseif(t==2)
@@ -145,18 +140,20 @@ for t = 1:2
     arrayfun(@(p) plot([p,p],[0 yL], 'Color','k','LineStyle','--'),mean(cell2mat(cellfun(@cell2mat,sumSegs,'UniformOutput',false)'),1,'omitnan'));
 end
 %% spatial maps
-monk = "Gilligan";
-W = cellfun(@(c) cellfun(@(s) s{1},c,'UniformOutput',false), tFR, 'UniformOutput',false);
-W = cellfun(@(c) cell2mat(cellfun(@(s) [s{:}], c, 'Uniformoutput',false)), W, 'UniformOutput',false);
+frames=-5:.025:4;
+condWind = containers.Map(conditions,repmat({repmat({"StartReach"},1,length(frames))},1,length(conditions)));
+winds = repmat({arrayfun(@(f) [f,f+.05],frames,'UniformOutput',false)},1,length(conditions));
+[~,tFR] = calculatePhases(params,condWind,winds,sSegs,normPSTH,false,false);
+%%
+monk = "Skipper";
 cSteps = 253;
 %cMap = [flipud([repmat(linspace(.9,0,cSteps/2)',1,2), ones(cSteps/2,1)]);[ones(cSteps/2,1), repmat(linspace(.9,0,cSteps/2)',1,2)]];
-%cMap = ([repmat(linspace(.95,0,cSteps)',1,2),linspace(1,.7,cSteps)']);
-%cMap = cMap(1:cSteps,:);
-cMap = colormap(parula(cSteps));
-cMap = [.85,.85,.85;cMap; 1,1,1; .3,.3,.3];
+cMap = [.85,.85,.85; colormap(parula(cSteps)); 1,1,1; .3,.3,.3];
 uv=  find(siteDateMap.Monkey==monk);
 uv = uv(siteDateMap{uv,'Site'}~=240);
 ui = monkey2Units==monk & site2Units~=240;
+W = cellfun(@(c) cellfun(@(s) s{1},c,'UniformOutput',false), tFR, 'UniformOutput',false);
+W = cellfun(@(c) cell2mat(cellfun(@(s) [s{:}], c, 'Uniformoutput',false)), W, 'UniformOutput',false);
 FRMapFig = cell(length(frames),length(conditions));
 for c = 1:length(conditions)
     v = VideoWriter(savePath+"M1_PMd\"+conditions(c)+".avi","Indexed AVI");
@@ -166,19 +163,19 @@ for c = 1:length(conditions)
     for m = 1:length(frames)
         wVals = W{c}(:,m).*((tUnits{c})./(tUnits{c}));%W{c}(:,m)
         spVals = groupsummary(wVals(ui),site2Units(ui),'mean');%./sum(cell2mat(vertcat(tUnits{c}))./cell2mat(vertcat(tUnits{c})),'omitnan');
-        spVals(strcmp(cell2mat(siteDateMap{uv,'Domain'}),"M1")) = (spVals(strcmp(cell2mat(siteDateMap{uv,'Domain'}),"M1"))-1)./(max(mean(normPSTH{c}(strcmp(domain2Units,"M1"),:),1,'omitnan'))-1);
-        spVals(strcmp(cell2mat(siteDateMap{uv,'Domain'}),"PMd")) = (spVals(strcmp(cell2mat(siteDateMap{uv,'Domain'}),"PMd"))-1)./(max(mean(normPSTH{c}(strcmp(domain2Units,"PMd"),:),1,'omitnan'))-1);
+        spVals(strcmp(cell2mat(siteDateMap{uv,'Domain'}),"M1")) = (spVals(strcmp(cell2mat(siteDateMap{uv,'Domain'}),"M1"))-1)./(max(mean(vertcat(normPSTH{c}{strcmp(cell2mat(siteDateMap{uv,'Domain'}),"M1")}),1,'omitnan'))-1);
+        spVals(strcmp(cell2mat(siteDateMap{uv,'Domain'}),"PMd")) = (spVals(strcmp(cell2mat(siteDateMap{uv,'Domain'}),"PMd"))-1)./(max(mean(vertcat(normPSTH{c}{strcmp(cell2mat(siteDateMap{uv,'Domain'}),"PMd")}),1,'omitnan'))-1);
         z = spVals - mean(spVals);
         [FRMapFig{m,c},ogCM] = mapUnitVals(vMask{monk}{1},siteMasks(uv),...
             spVals,false(1,length(uv)),false,cSteps,[0 1]);
-        FRMapFig{m,c} = insertText(FRMapFig{m,c}, [size(FRMapFig{m,c},1)/2,size(FRMapFig{m,c},2)-100], [strjoin(arrayfun(@num2str,winds{c}{m},'UniformOutput',false),'-'),'s to/from Reach onset'], ...
-            FontSize=24, TextColor='black', TextBoxColor='white');
+        FRMapFig{m,c} = insertText(FRMapFig{m,c}, [size(FRMapFig{m,c},1)/2,size(FRMapFig{m,c},2)-100], ...
+            [strjoin(arrayfun(@num2str,winds{c}{m},'UniformOutput',false),'-'),'s to/from Reach onset'],FontSize=24, TextColor='black', TextBoxColor='white');
         hold on; axis ij;
         beginCrop = find(any(~all(FRMapFig{m,c}==ones(1,1,3),3),1),1,'first');
         FRMapFig{m,c} = FRMapFig{m,c}(:,beginCrop:find(any(~all(FRMapFig{m,c}==ones(1,1,3),3),1),1,'last'),:);
         FRMapFig{m,c} = rgb2ind(FRMapFig{m,c},ogCM);
         FRMapFig{m,c} = ind2rgb(FRMapFig{m,c},cMap(1+all(ogCM(1,:)~=cMap(1,:)):end,:));
-        writeVideo(v,uint8(rgb2ind(FRMapFig{m,c},cMap)));
+        writeVideo(v,uint8(rgb2ind([FRMapFig{m,c},flipud(repmat(permute(parula(size(FRMapFig{m,c},1)),[1,3,2]),1,10,1))],cMap)));
         %bnds = arrayfun(@(b) bwboundaries(siteMasks{b}), (uv(isnan(spVals))), 'UniformOutput',false);
         %cellfun(@(tr) plot(tr{1}(:,2)-beginCrop, tr{1}(:,1), 'LineStyle','--', 'LineWidth',.5,'Color','k'),bnds,'UniformOutput',false);
     end

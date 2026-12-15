@@ -1,18 +1,13 @@
-clc
-clear all
-close all
-
 monkey = 'Gilligan';
 date = '06_13_2019';
-run = '0004';
 sigma = 5;
 eventChannelName = 'SMA 2';
 time_before_event = -.1;
 time_after_event = .1;
-dirPath = ['S:\Lab\Gilligan\All Data\Gilligan_',date,'\EMG\'];
-filePath = [dirPath,'Gilligan_',date,'_stim_', run,'.nf3'];
-eventFile = ['S:\Lab\' monkey, '\All Data\', monkey,'_', date,'\Physiology\', monkey, '_', date, '_stim_',run];
-notesID = fopen([dirPath,'Gilligan_', date, '_NotesEMG.txt']);
+dirPath = ['S:\Lab\Gilligan\All Data\Gilligan_',date,'\'];
+notesID = fopen([dirPath,'Physiology\Gilligan_', date, '_NotesEMG.txt']);
+filePath = [dirPath,'EMG\Gilligan_',date,'_stim_0004.nf3'];
+eventFile = [dirPath,'Physiology\Gilligan_', date, '_stim_0004.nev'];
 %%
 %%%%%%%%%%%%%%%%%%%%%%%%%User input%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 fileInd = 1;
@@ -66,10 +61,9 @@ for m = 1:length(channelNum)
     EMGTimes{m} = analogInputDataTime_s;
     ns_CloseFile(hFile);
 end
-[ns_status, hFile] = ns_OpenFile([eventFile, '.nev']);
+[~, hFile] = ns_OpenFile(eventFile);
 eventEntityID = find(cellfun(@strcmpi, {hFile.Entity.Reason}, repmat({eventChannelName}, size({hFile.Entity.Reason}))));
 [~, eventEntityInfo] = ns_GetEntityInfo(hFile, eventEntityID(end));
-% event data
 numCount = eventEntityInfo.ItemCount;
 eventData = NaN(1, numCount);
 eventTimeStamps = NaN(1, numCount);

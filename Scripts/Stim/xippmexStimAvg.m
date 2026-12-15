@@ -4,7 +4,7 @@ if xippmex ~= 1
     error('Xippmex failed to initialize. Confirm Trellis is open and connected.');
 end
 %% 2. Recording & Window Settings
-rec_elec    = 1;           % Recording electrode ID
+rec_elec    = 1:7;           % Recording electrode ID
 stream_type = 'hires';     % 'raw'(30 kHz), 'hires'(2 kHz), or 'lfp'(1 kHz)
 fs          = 2000;        % Must match stream_type sampling rate (Hz)
 nip_fs      = 30000;       % Grapevine NIP master clock is always 30 kHz
@@ -19,11 +19,10 @@ ticks_per_sample = nip_fs / fs;
 buf_len     = buf_sec * fs;
 pre_samp    = round((pre_ms / 1000) * fs);
 post_samp   = round((post_ms / 1000) * fs);
+min_iti_ticks = (min_iti_ms / 1000) * nip_fs;
+[data_buf,time_buf] = deal(zeros(1, buf_len));
 t_axis      = linspace(-pre_ms, post_ms, pre_samp + post_samp + 1);
 sta_sum     = zeros(1, length(t_axis));
-data_buf    = zeros(1, buf_len);
-time_buf    = zeros(1, buf_len);
-min_iti_ticks = (min_iti_ms / 1000) * nip_fs;
 last_train_ts = -inf;
 %% 4. Live Plot Setup
 % Flush stale packets from Xippmex buffers before starting

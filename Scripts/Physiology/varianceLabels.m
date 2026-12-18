@@ -191,6 +191,7 @@ for m = 1:length(margNames)
     xlim([-1 1.5]); ylim([0 3]);
     arrayfun(@(x) plot([x,x],get(gca,'YLim'),'k--','LineWidth',1),mean(cell2mat(plotSegs'),1,'omitnan'));
 end
+%%
 for c = 1:length(params.condNames)
     nexttile(); hold on; title(params.condNames(c));
     repM = cell2mat(cellfun(@(m) vertcat(m{contains(string(unitSomatotopy),[strsplit(sp(s)," ")])}),LO(c),'UniformOutput',false)).^2;
